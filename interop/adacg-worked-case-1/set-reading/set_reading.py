@@ -219,6 +219,11 @@ def render():
     for name, run in exp.items():
         p = packets[run["packet"]]
         got = cited[run["packet"]] if run["reading"] == "cited" else set_reading(p, statements.get(name))
+        if run["reading"] == "set" and name in statements:
+            # Bae, 12 December: the statement is part of the run's stated basis, not evidence. It is signed here with the
+            # issuing party's TEST key by this folder's author; a result that rests on it rests on that assumption.
+            got = {**got, "basis": "case-stated completeness statement (synthetic, signed with the issuing party's test "
+                                   "key by this folder's author): an assumption of the run, not independent evidence"}
         agree = all(got.get(k) == v for k, v in run["expect"].items())
         ok &= agree
         results[name] = {"reading": run["reading"], "packet": run["packet"], "expected": run["expect"],
