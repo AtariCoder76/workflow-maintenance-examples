@@ -127,3 +127,7 @@ The case's expected results were translated into AMEP terms and committed in [`e
 | `packets/` | One signed AMEP packet per variant |
 | `results.json` | Both verifiers' results, the comparison with the case, and each packet without its status |
 | `expected-corrections.json` | Where AMEP differs from `expected.json`, and why |
+
+## Set-based reading
+
+The case declares the set-based reading at Transact. [`set-reading/`](set-reading/) runs it beside AMEP's cited-grant reading, including the two-grant exercise, with expected results committed first. There, the A1 row matches the case.
