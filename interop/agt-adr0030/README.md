@@ -49,7 +49,7 @@ With both, cases 4, 5 and 8 are decidable, and case 6 holds instead of guessing.
 
 | Implementation | What was checked | Where |
 |---|---|---|
-| Call4Agents (Salah Eddine Makboul) | crash recovery checked against the amep#121 cases, at the record level (unsigned) | [salahmakboul/call4agents@26cc3a7, docs/research/amep_adr0030_2026-12-11](https://github.com/salahmakboul/call4agents/tree/26cc3a78ebf169c044b45b0877463273c99b2d8f/docs/research/amep_adr0030_2026-12-11) |
+| Call4Agents (Salah Eddine Makboul) | crash recovery checked against the amep#121 cases, at the record level (unsigned) | [salahmakboul/call4agents@4369010, bench/interop/amep_adr0030_2026-12-11](https://github.com/salahmakboul/call4agents/tree/4369010207195bf60336a6d3c64f78d38e7f0a65/bench/interop/amep_adr0030_2026-12-11) |
 
 The wording and the mapping of these cases to Call4Agents' situations are the implementer's own. The run had 140 raw runs, published as JSONL.
 
