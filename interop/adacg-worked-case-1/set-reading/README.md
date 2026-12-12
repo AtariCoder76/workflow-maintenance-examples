@@ -49,6 +49,15 @@ issuer role required explicitly. A statement signed by another key, or edited af
 
 ## Limits
 
+- **The statement is an assumption, not evidence (Bae, 12 December).** Each set-based run that uses a statement says so
+  in its `basis`. TG-1's Preserved therefore rests on a statement this folder supplied, not on anything a third party
+  issued.
+- **Who can issue a real one.** If the issuing authority signs the completeness statement, it controls both the set of
+  grants and the claim about that set. It could reach Violated at will by leaving a covering grant out of its own set. A
+  statement constrains nothing unless it comes from a party other than the issuer, or the set is kept in an append-only,
+  single-head record where an omission is visible. This is the same test as for the citation column: the party that
+  gains from the finding can't be the one whose word makes it. Any AMEP completeness record has to meet it.
+
 - **Signed times only.** Revocation timing in the set-based run compares the statement's `revoked_at` with the
   attempt's own time, so the Variant C ordering rows aren't re-run here. With a statement listing only the cited grant,
   the two readings coincide on them by construction.
