@@ -2141,7 +2141,7 @@ AMEP evidence has exactly one mandatory format: objects canonicalized with JCS a
 | **AMEP-PASETO** | Transport envelope (`v4.public` or `v4.local`) around AMEP objects that already carry their own proof. | `spec/profiles/paseto.md` |
 | **AMEP-UCAN** | Carrier for mandates and delegations between parties identified by DIDs. Holder-bound rather than bearer, so the token itself may be included in evidence. | `spec/profiles/ucan.md` |
 | **AMEP-VC** | Wraps AMEP evidence as W3C Verifiable Credentials for external audit exchange. | `spec/profiles/vc-data-integrity.md` |
-| **AMEP-VAID** | Carrier for mandates and delegations backed by a VAID badge chain (attenuation enforced at mint, not just verify). Pinned to the VAID authority/revocation mapping and the adapter's fail-closed translation of capabilities and scope. | `proposals/AMEP-Proposal-4-vaid-profile.md` |
+| **AMEP-VAID** *(proposed)* | Carrier for mandates and delegations backed by a VAID delegation chain. VAID scope maps onto AMEP claims, and a capability or scope boundary with no AMEP mapping fails closed to `unresolved`. | `proposals/AMEP-Proposal-4-vaid-profile.md` |
 
 ---
 
@@ -2360,7 +2360,7 @@ Values of `token.format` (Section 14.1). Each corresponds to a token profile.
 | `ucan` | AMEP-UCAN | `spec/profiles/ucan.md` |
 | `vaid` | AMEP-VAID | `proposals/AMEP-Proposal-4-vaid-profile.md` |
 
-This registry did not exist before `vaid`'s registration (stafordtituss/amep#163); `ucan`'s own addition (commit `5bfdf2a`) touched only the 14.1 table and the schema enum. The four rows above restate that prior state for completeness, not a reopened decision about them.
+The registry was created when `vaid` was registered (stafordtituss/amep#179). The first three rows record formats registered earlier, in Section 14.1 and the schema.
 
 ---
 
