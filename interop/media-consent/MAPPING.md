@@ -42,7 +42,7 @@ Two pieces already exist, and one is missing:
 ## What exists today
 
 - The AMEP v0.2 specification, IETF Internet-Draft, JSON Schemas and CDDL.
-- Two independent reference verifiers (Python, JavaScript) and a conformance suite of 800+ vectors.
+- Two independent reference verifiers (Python, JavaScript) and a conformance suite of 785 vectors (suite v0.3.32: 202 positive, 583 must-reject).
 - **A working digital-replica consent demo** ([README.md](README.md), in this folder) with 11 scenarios: in-scope render, dub without consent, beyond-scripted, log/receipt mismatch, withdrawn consent, unapproved and approved final delivery, reused approval, self-report only, amended consent, and a studio that widened consent. Both verifiers agree on all 11.
 
 ## Questions for MovieLabs
