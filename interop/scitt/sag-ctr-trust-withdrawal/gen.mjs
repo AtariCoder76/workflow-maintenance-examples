@@ -7,11 +7,11 @@
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { createHash, createPrivateKey } from "node:crypto";
 import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [src, out] = [join(here, "../../../packages/js/src"), here];
-const { Key, keyset, sdk, verifyPacket, digest } = await import(join(src, "index.mjs"));
+const { Key, keyset, sdk, verifyPacket, digest } = await import(pathToFileURL(join(src, "index.mjs")).href);
 
 const pkcs8 = kid => createPrivateKey({ key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"),
   createHash("sha256").update(`scitt-trust-withdrawal-example-v1:${kid}`).digest()]), format: "der", type: "pkcs8" });
