@@ -12,6 +12,7 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | Example | What it shows | Data |
 |---|---|---|
 | [fhir](fhir/) | A clinical agent writing FHIR medication orders. The grant is a SMART on FHIR launch, the approval is the clinician's passkey sign-off on the exact order, and the receipt is the EHR's own record, pointing at its IHE BALP AuditEvent. Ten cases: wrong patient (agent or EHR at fault), a changed dose, unit or code, privileges ended with nothing revoked, a false completion, and missing records. The README maps the fault categories of a clinical fault-injection study (arXiv:2611.33012) onto what signed records settle. | synthetic |
+| [fhir-prior-auth](fhir-prior-auth/) | A payer's AI denies a prior-authorization request (Da Vinci PAS `ClaimResponse`) under a policy that requires a licensed clinician's review. The approval is the reviewer's passkey sign-off on the exact decision for the exact request, standing is the reviewer's licence in the state the policy names, and the receipt is the requesting provider's EHR record. Eight cases, expected outcomes committed before the first run: no review, an out-of-state reviewer, a review before the documentation or after the denial, another request, a modification approved but a denial sent, and only the payer's own log. | synthetic |
 
 ### Research laboratories
 | Example | What it shows | Data |
@@ -24,7 +25,8 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | [agt-adr0030](agt-adr0030/) | Approval-gated payments after a crash (microsoft/agent-governance-toolkit#4617): ten kill points as signed packets. A lost outcome after "consumed" is the same bytes whether the payment ran or not; with an attempt identity and the provider's own outcome record, each case is decidable. | synthetic |
 | [approval-path-attacks](approval-path-attacks/) | Attacks on step-up approvals (substitution, replay, splitting under a threshold and others) from arXiv:2610.21063, with the attacks evidence can't show listed separately. Draft, sent to the paper's authors for review. | synthetic |
 | [ap2](ap2/) | Agent Payments Protocol mandates, checked afterwards against the settled payment | synthetic |
-| [x402](x402/NOTES.md) | HTTP 402 payments as observed effects | notes |
+| [payment-dispute](payment-dispute/) | Agent-initiated card payments as dispute packages: evidence, a signed verdict and a one-page summary per payment (approved, off-intent, payee swapped after approval, timeout and retry, agent's own log only) | synthetic |
+| [x402](x402/) | x402 (HTTP 402) payments checked against the agent's mandate, with x402 v2 field names: within the mandate, over the per-call and daily limits, a payee not allowed, a receipt from the agent's own operator or only from the payee, and a timeout then retry (held, not paid twice unseen). Expectations committed before the run; both verifiers agree. | synthetic |
 | [finos-aigf](finos-aigf/MAPPING.md) | FINOS AI Governance Framework agentic risks and mitigations, with a family-office case | synthetic |
 
 ### Software development and coding agents
@@ -52,6 +54,7 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 |---|---|
 | IETF WIMSE (agent identity) | [ietf/WIMSE-AIMS.md](ietf/WIMSE-AIMS.md) |
 | IETF SCITT | [ietf/SCITT.md](ietf/SCITT.md), [scitt/](scitt/) |
+| W3C Agent Declaration and Assurance CG | [adacg-worked-case-1](adacg-worked-case-1/): Worked Case 1 (no current authority for the exact action) as signed packets, one per variant plus a positive case, with expected results and where AMEP differs |
 | W3C Agent Identity Registry Protocol CG | [w3c-agent-identity/delegation-continuity](w3c-agent-identity/delegation-continuity/), [w3c-agent-identity/aria-ap-bridge](w3c-agent-identity/aria-ap-bridge/) |
 | OpenID Foundation | [oidf-delegated-authorization](oidf-delegated-authorization/MAPPING.md); AuthZEN receipt cases in [authzen-receipts](authzen-receipts/) |
 | HL7 FHIR and IHE BALP | [fhir](fhir/) |
@@ -64,6 +67,7 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | OpenTelemetry GenAI | [otel-genai/MAPPING.md](otel-genai/MAPPING.md) |
 | Model Context Protocol | [histor](histor/), and the MCP binding in [`spec/bindings/mcp.md`](../spec/bindings/mcp.md) |
 | Agent2Agent (A2A) | [a2a-open-task](a2a-open-task/): one attempt over while the Task stays open (`TASK_STATE_AUTH_REQUIRED`), from Oleg Frolenko's question on a2aproject/A2A#2585 |
+| Film and TV production (SAG-AFTRA 2026, Netflix AI guidance) | [media-consent](media-consent/): a performer's digital-replica consent scope, delegated to a vendor's AI agent and checked from signed evidence |
 
 ## Other evidence formats
 

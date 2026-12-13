@@ -58,6 +58,12 @@ Builds on suite v0.3.32. From the SCITT Trust Withdrawal thread (scitt@ietf.org,
 - **Both reference verifiers, the browser build, schemas and CDDL** (`witnessing`, `witnessings`, `effective`, `trust_post_view`, `status_source`, `precision`, `source`; 43 deliberately schema-invalid vectors).
 - **Regenerated:** the site, the MCP bundle, and `interop/verdict-record/` (847 records, with the new core digest).
 
+## Token format registry and the VAID profile (unreleased)
+
+- **Spec 19.11, Token formats (new registry).** It lists the values of `token.format` with their profiles: `biscuit`, `macaroon`, `ucan` and, new, `vaid`.
+- **AMEP-VAID (proposed), Section 14.1.** Contributed by Solara Associates (stafordtituss/amep#179, from #163): a VAID delegation chain as the carrier for mandates and delegations. The profile is in `proposals/AMEP-Proposal-4-vaid-profile.md`, and its 12 vectors are in `interop/vaid/`. Brennan Zambo ran them cold at the pinned commits: 12/12 with the profile, and 10/12 on the plain verifier, where N7 and N8 need the profile, as designed.
+- **Schemas.** `token.format` accepts `vaid`. No core verdict changes: the reference verifiers do not read `token.format`.
+
 ## The signed rewrite chain (suite v0.3.32, unreleased)
 
 Builds on suite v0.3.31. AMEP compared only the two ends of a call's path. A server statement whose `args_digest` differed from the host's signed one was `violated` (I2), blamed on `transport` (`arguments-rewritten-in-transit`), or `unresolved` (I7) when nothing executed (`arguments-rewritten-in-transit--nothing-executed`). So AMEP couldn't say which hop between them (a gateway, a guardrail, a proxy, an MCP router) changed the call, and an authorized rewrite, such as a guardrail redacting a card number, got the same verdict as tampering.
