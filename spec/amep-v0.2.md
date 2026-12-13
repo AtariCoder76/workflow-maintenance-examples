@@ -2175,6 +2175,7 @@ AMEP evidence has exactly one mandatory format: objects canonicalized with JCS a
 | **AMEP-PASETO** | Transport envelope (`v4.public` or `v4.local`) around AMEP objects that already carry their own proof. | `spec/profiles/paseto.md` |
 | **AMEP-UCAN** | Carrier for mandates and delegations between parties identified by DIDs. Holder-bound rather than bearer, so the token itself may be included in evidence. | `spec/profiles/ucan.md` |
 | **AMEP-VC** | Wraps AMEP evidence as W3C Verifiable Credentials for external audit exchange. | `spec/profiles/vc-data-integrity.md` |
+| **AMEP-VAID** *(proposed)* | Carrier for mandates and delegations backed by a VAID delegation chain. VAID scope maps onto AMEP claims, and a capability or scope boundary with no AMEP mapping fails closed to `unresolved`. | `proposals/AMEP-Proposal-4-vaid-profile.md` |
 
 ---
 
@@ -2382,6 +2383,19 @@ The lowest class an action can have, whoever declares it (Section 5.1.3.1). Acti
 | `vcs.push` | `write_shared` |
 
 A floor raises the class a call is held to; it never lowers one. An entry is added only for an action whose every use has at least that class. A grant states floors for other actions in `floors`.
+
+### 19.11 Token formats
+
+Values of `token.format` (Section 14.1). Each corresponds to a token profile.
+
+| Format | Profile | Document |
+|---|---|---|
+| `biscuit` | AMEP-Biscuit | `spec/profiles/biscuit.md` |
+| `macaroon` | AMEP-Macaroon | `spec/profiles/macaroon.md` |
+| `ucan` | AMEP-UCAN | `spec/profiles/ucan.md` |
+| `vaid` | AMEP-VAID | `proposals/AMEP-Proposal-4-vaid-profile.md` |
+
+The registry was created when `vaid` was registered (stafordtituss/amep#179). The first three rows record formats registered earlier, in Section 14.1 and the schema.
 
 ---
 
