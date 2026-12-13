@@ -87,6 +87,7 @@ Import profiles and comparisons with other projects' receipts. Each states what 
 | Delegation Receipt Protocol | [drp](drp/) | Profile over the SDK's published vectors |
 | EMILIA Protocol | [ep](ep/) | Profile over two of EP's published suites |
 | Verdict records | [verdict-record](verdict-record/) | AMEP verdicts in draft-wright-verdict-record form |
+| Shared Signals WISE | [ssf-wise](ssf-wise/) | AMEP verdicts as WISE events, with four worked examples (suggested by Thomas Darimont) |
 | "Auditable Claims about AI Agents" | [auditable-claims](auditable-claims/) | The paper's evidence states as packets (arXiv:2610.07459) |
 
 ## Adding a sector
