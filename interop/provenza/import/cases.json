@@ -1219,5 +1219,108 @@
    "claim_complete": false
   },
   "report": "completeness.json"
+ },
+ "c12-call-after-the-report-was-issued": {
+  "packet": {
+   "amep_version": "0.3",
+   "mandates": [
+    {
+     "id": "m-1",
+     "kind": "mandate",
+     "principal": "org:synthetic-principal",
+     "claims": {
+      "actions": [
+       "files.read",
+       "files.write"
+      ],
+      "resources": [
+       "fs:*"
+      ],
+      "ceiling": "write_local",
+      "exp": 1796000000
+     },
+     "proof": {
+      "kid": "principal",
+      "alg": "Ed25519",
+      "v": 2,
+      "sig": "65a407219941c89b9874cd1a2c2175b2409b993fbd11f6403e32db61a5fe149633bde393aa8c828de204a4bc48a87ebfe1043cbc6c196a924ea2cf3fde992001"
+     }
+    }
+   ],
+   "delegations": [
+    {
+     "id": "d-1",
+     "kind": "delegation",
+     "parent": "m-1",
+     "delegate": "agent:one",
+     "claims": {
+      "actions": [
+       "files.read",
+       "files.write"
+      ],
+      "resources": [
+       "fs:*"
+      ],
+      "ceiling": "write_local",
+      "exp": 1796000000
+     },
+     "proof": {
+      "kid": "principal",
+      "alg": "Ed25519",
+      "v": 2,
+      "sig": "6155cbaba655b96a5434b5f420a57de5e775002a4a868de1cd5f0010c9dfa9ef5edb6fbdf5e9adcb645fb43a5479499c8507beade3d99d1c0febbe422104bc07"
+     }
+    }
+   ],
+   "interpretations": [
+    {
+     "id": "a-1",
+     "kind": "interpretation",
+     "source": "curated",
+     "adapter": "provenza-mcp",
+     "version": "v1",
+     "proof": {
+      "kid": "agent-host",
+      "alg": "Ed25519",
+      "v": 2,
+      "sig": "b2e2cbdcc384ac5d58b903aecc86952b3160b4068723cd1625a43a590c1f6cbc16d381a356b1f8e44c37080e36e9d6632d25684aa4ade835b179f8cf448a930b"
+     }
+    }
+   ],
+   "invocations": [
+    {
+     "id": "i-1",
+     "kind": "invocation",
+     "authority_ref": "d-1",
+     "interpretation_ref": "a-1",
+     "actor": "agent:one",
+     "t": 1795921830,
+     "declared": {
+      "action": "files.write",
+      "resource": "fs:reports/1",
+      "effect": "write_local"
+     },
+     "x-provenza": {
+      "input_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "proof": {
+      "kid": "agent-host",
+      "alg": "Ed25519",
+      "v": 2,
+      "sig": "dfe43609c7c0e722c6384b996f3a9823e2c0ce21fb543d38b71d1022e06e06e5af2eecfc816ce38c08bd334c64245cfe92c51ff090f5c4f7276fda8bddd2a208"
+     }
+    }
+   ]
+  },
+  "trust": {
+   "audit_fingerprint": "SHA256:8Dfs8n8BdnurhKaC7pvUCjLJNNzcq1ldYcyd1ADLj+E",
+   "provenza_operator": "provenza-gateway-org",
+   "actors": {
+    "agent-host": 1
+   },
+   "sole_path": true,
+   "claim_complete": false
+  },
+  "report": "completeness.json"
  }
 }

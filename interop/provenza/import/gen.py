@@ -75,6 +75,8 @@ CASES = {
     "c10-actor-mapped-to-another-agent": case(packet(inv(1, "files.write", UNSEEN)), trust(agent=2)),
     "c11-unreported-without-a-completeness-claim": case(packet(inv(1, "files.read", d[1]), inv(2, "files.read", d[2])),
                                                          trust(claim_complete=False)),
+    # inside [since, until], but after issued_at and after the last sealed action (Laziz Kironov, provenza#249)
+    "c12-call-after-the-report-was-issued": case(packet(inv(1, "files.write", UNSEEN, t=REPORT["issued_at"] + 2)), trust()),
 }
 
 dropped = copy.deepcopy(REPORT)

@@ -26,5 +26,6 @@ The report is Provenza's own published sample, `sdk/testdata/authority/completen
 | c09 call outside the period | not covered | unchanged |
 | c10 host key mapped to another agent | agent not mapped | unchanged |
 | c11 unreported, no completeness claim | action 7 listed | unchanged |
+| c12 call after the report was issued (added after Laziz Kironov's run) | not covered | unchanged, `unresolved` |
 
 **Limits.** The runner is JavaScript only, because it reuses `../pvp-verify.mjs`. The cases use Provenza's sample report and TEST keys; a run on a report from a live deployment, ideally by Provenza's maintainer, is the real test.

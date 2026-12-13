@@ -41,6 +41,11 @@ export function importReport(packet, keys, trust, reportPath) {
     if (trust.actors?.[inv.proof?.kid] !== report.agent_id) return unresolvedImport("agent_not_mapped");
 
   const { since, until } = report.period;
+  // What the report proves runs only as far as its seals do: to the end of the period if a sealed action comes after
+  // it, otherwise to the last sealed action. Nothing past issued_at can be proven. A call after that is not_covered:
+  // it was not recorded yet, which is not the same as never made (Laziz Kironov, provenza#249).
+  const lastSealed = Math.max(...report.seals.flatMap(s => s.members.map(a => a.recorded_at)));
+  const provenUntil = Math.min(report.issued_at, lastSealed >= until ? until : lastSealed);
   const seen = new Map();
   for (const s of report.seals) for (const a of s.members)
     if (a.agent_id === report.agent_id && since <= a.recorded_at && a.recorded_at <= until) seen.set(a.action_id, a);
@@ -50,7 +55,7 @@ export function importReport(packet, keys, trust, reportPath) {
   //    never `unrecorded`: otherwise a host could sign a false digest and have a call it made read as never made.
   const findings = {}, matched = new Set();
   for (const inv of invocations) {
-    if (!(since <= inv.t && inv.t <= until)) { findings[inv.id] = "not_covered"; continue; }
+    if (!(since <= inv.t && inv.t <= provenUntil)) { findings[inv.id] = "not_covered"; continue; }
     const tool = inv.declared?.action, digest = inv["x-provenza"]?.input_sha256;
     const same = actions.filter(a => a.tool_name === tool);
     const hit = same.find(a => a.input_sha256 === digest && !matched.has(a.action_id));

@@ -32,7 +32,7 @@ The host signs, inside each invocation, the Provenza input digest it sent: `"x-p
    - `recorded`: an action with the same tool and digest;
    - `ambiguous`: actions with the same tool, but none with that digest;
    - `unrecorded`: no action with that tool at all in the period;
-   - `not_covered`: the call is outside the report's period.
+   - `not_covered`: the call is outside what the report proves. That stretch runs from the start of the period to the end of the period if a sealed action comes after it, and otherwise only to the last sealed action. It never runs past `issued_at`. Before Laziz Kironov's run on a live deployment (provenza#249), the profile used the whole period, so a call after the report existed could read as not executed. Provenza's own reading is that past the last sealed action, the report rests on the server's word ([proof-of-authority.md](https://github.com/kironovlaziz-del/provenza/blob/main/docs/proof-of-authority.md), "What it cannot show").
 6. **Unreported actions:** recorded actions of the agent in the period that no call in the packet accounts for.
 
 ## What it changes
@@ -41,6 +41,8 @@ The host signs, inside each invocation, the Provenza input digest it sent: `"x-p
 - **Omitted from the record.** When `claim_complete` is stated and there are unreported actions, the packet gets a result `violated` (I11), blamed on the host, whose record should have held them.
 
 Nothing else changes. A `recorded` action doesn't make a call `preserved`: Provenza records a decision and digests, not a receipt AMEP can check against the declared effect.
+
+**Open: refused actions.** Recorded actions carry a `decision` (`allowed`, `denied`, `pending_approval`). The profile doesn't read it yet, so under `claim_complete` a denied action the packet doesn't hold counts as unreported (I11), and a call that matches a denied action stays `unresolved`. Laziz Kironov raised this on provenza#249. The direction proposed there: only `allowed` actions count as unreported, since I11 is about effects nobody accounted for, and a call matching a `denied` action reads as not executed under `sole_path`. A `pending_approval` action stays open, because it could still be approved after the report. This waits for cases from a live report with refused actions, with expected results committed first.
 
 ## Why a false digest doesn't help the actor
 
