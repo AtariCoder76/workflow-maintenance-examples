@@ -20,5 +20,7 @@
  "c10-actor-mapped-to-another-agent": {"import": {"status": "unresolved", "cause": "agent_not_mapped"},
    "final": {"i-1": ["unresolved", "I7", null]}},
  "c11-unreported-without-a-completeness-claim": {"import": {"status": "applied", "findings": {"i-1": "recorded", "i-2": "recorded"}, "unreported": [7]},
-   "final": {"i-1": ["unresolved", "I7", null], "i-2": ["unresolved", "I7", null]}}
+   "final": {"i-1": ["unresolved", "I7", null], "i-2": ["unresolved", "I7", null]}},
+ "c12-call-after-the-report-was-issued": {"import": {"status": "applied", "findings": {"i-1": "not_covered"}, "unreported": [1, 2, 7]},
+   "final": {"i-1": ["unresolved", "I7", null]}}
 }
