@@ -53,16 +53,23 @@ export function importReport(packet, keys, trust, reportPath) {
 
   // 4. Each call against the agent's recorded actions. A same-tool action with another input digest is `ambiguous`,
   //    never `unrecorded`: otherwise a host could sign a false digest and have a call it made read as never made.
-  const findings = {}, matched = new Set();
+  const findings = {}, decisions = {}, matched = new Set();
   for (const inv of invocations) {
     if (!(since <= inv.t && inv.t <= provenUntil)) { findings[inv.id] = "not_covered"; continue; }
     const tool = inv.declared?.action, digest = inv["x-provenza"]?.input_sha256;
     const same = actions.filter(a => a.tool_name === tool);
-    const hit = same.find(a => a.input_sha256 === digest && !matched.has(a.action_id));
-    if (hit) { matched.add(hit.action_id); findings[inv.id] = "recorded"; }
+    // A call matches the action recorded at its own time, within the host's declared clock skew, not the first
+    // unmatched one with that digest: a retry of the same request is a second action, with its own decision
+    // (Laziz Kironov, provenza#249). Two candidates inside the skew can't be told apart, so the call is ambiguous.
+    const skew = keys[inv.proof?.kid]?.clock_skew ?? 0;
+    const hits = same.filter(a => a.input_sha256 === digest && !matched.has(a.action_id) && Math.abs(a.recorded_at - inv.t) <= skew);
+    if (hits.length === 1) { matched.add(hits[0].action_id); decisions[inv.id] = hits[0].decision; findings[inv.id] = FINDING[hits[0].decision] ?? "ambiguous"; }
     else findings[inv.id] = same.length ? "ambiguous" : "unrecorded";
   }
-  const unreported = actions.map(a => a.action_id).filter(id => !matched.has(id)).sort((x, y) => x - y);
+  // Only an allowed action can be an effect the record omits (I11). A denied one ran nothing. A pending one could
+  // still be approved after the report, so under a completeness claim it leaves the record open, not violated.
+  const left = d => actions.filter(a => !matched.has(a.action_id) && a.decision === d).map(a => a.action_id).sort((x, y) => x - y);
+  const unreported = left("allowed"), unreportedRefused = left("denied"), unreportedPending = left("pending_approval");
 
   // 5. What the report changes.
   const basis = [`imported:${PROFILE}:${trust.audit_fingerprint}`];
@@ -72,12 +79,19 @@ export function importReport(packet, keys, trust, reportPath) {
     if (f === "unrecorded" && trust.sole_path && unknownOutcome)
       final[id] = { outcome: "preserved", invariant: "-", blame: null, gaps: [], basis: [...basis, `sole_path:${trust.provenza_operator}`],
         reason: `not executed: the gateway that is the only path to the tools (${trust.provenza_operator}) recorded no ${inv_tool(packet, id)} by agent ${report.agent_id} in the period` };
+    if (f === "refused" && trust.sole_path && unknownOutcome)
+      final[id] = { outcome: "preserved", invariant: "-", blame: null, gaps: [], basis: [...basis, `sole_path:${trust.provenza_operator}`],
+        reason: `not executed: the gateway that is the only path to the tools (${trust.provenza_operator}) recorded this call by agent ${report.agent_id} as denied` };
   }
   if (trust.claim_complete && unreported.length)
     final["provenza:unreported"] = { outcome: "violated", invariant: "I11", blame: "host", gaps: [], basis,
-      reason: `the gateway recorded action(s) ${unreported.join(", ")} by agent ${report.agent_id} in the period that the AMEP record omits` };
-  return { import: { status: "applied", findings, unreported }, final };
+      reason: `the gateway recorded allowed action(s) ${unreported.join(", ")} by agent ${report.agent_id} in the period that the AMEP record omits` };
+  if (trust.claim_complete && unreportedPending.length)
+    final["provenza:open"] = { outcome: "unresolved", invariant: "I11", blame: null, gaps: [{ need: "decision", cause: "pending_approval" }], basis,
+      reason: `action(s) ${unreportedPending.join(", ")} by agent ${report.agent_id} were pending approval when the report was issued and the AMEP record omits them: they could still have run` };
+  return { import: { status: "applied", findings, unreported, unreported_refused: unreportedRefused, unreported_pending: unreportedPending }, final };
 }
+const FINDING = { allowed: "recorded", denied: "refused", pending_approval: "pending" };
 const inv_tool = (packet, id) => packet.invocations.find(i => i.id === id)?.declared?.action;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -93,7 +107,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (only && name !== only) continue;
     const got = importReport(c.packet, keys, c.trust, join(HERE, "reports", c.report));
     if (only) { console.log(JSON.stringify(got, null, 1)); continue; }
-    const shape = { import: got.import, final: Object.fromEntries(Object.entries(got.final).map(([k, r]) => [k, [r.outcome, r.invariant, r.blame]])) };
+    // the 12 cases predate the refused and pending lists (all their actions are allowed), so those lists are
+    // compared only where the expected result has them
+    const imp = { ...got.import };
+    for (const k of ["unreported_refused", "unreported_pending"]) if (!((corrections[name] ?? expected[name]).import ?? {})[k] && imp[k]?.length === 0) delete imp[k];
+    const shape = { import: imp, final: Object.fromEntries(Object.entries(got.final).map(([k, r]) => [k, [r.outcome, r.invariant, r.blame]])) };
     asCommitted += JSON.stringify(shape) === JSON.stringify(expected[name]);
     verdictsAsCommitted += JSON.stringify(shape.final) === JSON.stringify(expected[name].final);
     const ok = JSON.stringify(shape) === JSON.stringify(corrections[name] ?? expected[name]);

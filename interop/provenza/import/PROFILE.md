@@ -28,21 +28,23 @@ The host signs, inside each invocation, the Provenza input digest it sent: `"x-p
 2. **The report verifies** under `audit_fingerprint`, or the import is `unresolved` (`report_not_verified`) and changes nothing.
 3. **Independence.** If the gateway is run by the actor's own operator, it is the actor's word about itself (I10): `unresolved` (`not_independent`).
 4. **The agent.** Every invocation's host key must map, in `actors`, to the report's agent: otherwise `unresolved` (`agent_not_mapped`).
-5. **Each call** inside the period is matched to the agent's recorded actions by tool and input digest:
-   - `recorded`: an action with the same tool and digest;
+5. **Each call** inside the period is matched to the agent's recorded actions by tool, input digest and time: the action must be recorded within the host key's declared clock skew of the call's time. A retry of the same request is a second action with its own decision, so a call never takes the first unmatched action with its digest (Laziz Kironov, provenza#249: a denied try and a pending retry of the same email). Two candidates inside the skew can't be told apart, and the call is `ambiguous`.
+   - `recorded`, `refused` or `pending`: one action with the same tool and digest at the call's time, whose `decision` is `allowed`, `denied` or `pending_approval`;
    - `ambiguous`: actions with the same tool, but none with that digest;
    - `unrecorded`: no action with that tool at all in the period;
    - `not_covered`: the call is outside what the report proves. That stretch runs from the start of the period to the end of the period if a sealed action comes after it, and otherwise only to the last sealed action. It never runs past `issued_at`. Before Laziz Kironov's run on a live deployment (provenza#249), the profile used the whole period, so a call after the report existed could read as not executed. Provenza's own reading is that past the last sealed action, the report rests on the server's word ([proof-of-authority.md](https://github.com/kironovlaziz-del/provenza/blob/main/docs/proof-of-authority.md), "What it cannot show").
-6. **Unreported actions:** recorded actions of the agent in the period that no call in the packet accounts for.
+6. **Unreported actions:** recorded actions of the agent in the period that no call in the packet accounts for, kept apart by decision: `unreported` (allowed), `unreported_refused` (denied) and `unreported_pending` (pending approval).
 
 ## What it changes
 
 - **Not executed.** A call that is `unrecorded`, when `sole_path` is stated and AMEP's result was `unresolved` only for want of a receipt (I7, gap `receipt`), becomes `preserved`. Its basis names the report (`imported:provenza-completeness/1:<audit key>`) and the sole path (`sole_path:<operator>`).
-- **Omitted from the record.** When `claim_complete` is stated and there are unreported actions, the packet gets a result `violated` (I11), blamed on the host, whose record should have held them.
+- **Refused.** A call that is `refused`, under the same conditions, also becomes `preserved`: the gateway that is the only path to the tools denied it, so nothing ran.
+- **Omitted from the record.** When `claim_complete` is stated and there are unreported allowed actions, the packet gets a result `violated` (I11), blamed on the host, whose record should have held them. A denied action ran nothing, so it isn't an omitted effect.
+- **Left open.** When `claim_complete` is stated and an action pending approval has no call, the packet gets a result `unresolved` (I11, gap `decision`, cause `pending_approval`): it could still have been approved and run after the report.
 
 Nothing else changes. A `recorded` action doesn't make a call `preserved`: Provenza records a decision and digests, not a receipt AMEP can check against the declared effect.
 
-**Open: refused actions.** Recorded actions carry a `decision` (`allowed`, `denied`, `pending_approval`). The profile doesn't read it yet, so under `claim_complete` a denied action the packet doesn't hold counts as unreported (I11), and a call that matches a denied action stays `unresolved`. Laziz Kironov raised this on provenza#249. The direction proposed there: only `allowed` actions count as unreported, since I11 is about effects nobody accounted for, and a call matching a `denied` action reads as not executed under `sole_path`. A `pending_approval` action stays open, because it could still be approved after the report. This waits for cases from a live report with refused actions, with expected results committed first.
+**Decisions** were added after Laziz Kironov's live run (provenza#249). His 17 cases on agent 293's report, and their expected results committed before the change, are in [`live/`](live/).
 
 ## Why a false digest doesn't help the actor
 
@@ -51,4 +53,4 @@ The host signs the digest, so it could sign a false one, hoping a call it made r
 ## Limits
 
 - The import trusts Provenza's view: an action Provenza never saw (an agent calling a tool directly) is exactly what `sole_path` must rule out, and the relying party states it, not the evidence.
-- The cases use Provenza's published sample report and its TEST audit key. A run on a report from a live deployment is the next step.
+- The 12 cases in `cases.json` use Provenza's published sample report and its TEST audit key. The live cases use a report from a live deployment's test organization, pinned by SHA-256.
