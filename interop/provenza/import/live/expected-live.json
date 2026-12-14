@@ -1,0 +1,480 @@
+{
+ "_source": {
+  "from": "Laziz Kironov, kironovlaziz-del/provenza#249 (comment 7681685528), provenza-live-decisions.zip",
+  "zip_sha256": "9209d68cd8f14c3058b1c820bd1b9b38d80445f55e3fea25f06166aaf1916832",
+  "report_sha256": "75a9e7569c63572a97f4d16dcd9ab86dd0c8e973f2557d94ed12c5adfa2c974f",
+  "run": "python3 -I gen_live.py, then compare each case with this file",
+  "committed": "before the import changed"
+ },
+ "L01 every recorded action has its call, complete": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1008": "refused",
+    "i-1009": "refused",
+    "i-1010": "pending",
+    "i-1011": "recorded",
+    "i-1012": "refused"
+   },
+   "unreported": [],
+   "unreported_refused": [],
+   "unreported_pending": []
+  },
+  "final": {
+   "i-1008": [
+    "preserved",
+    "-",
+    null
+   ],
+   "i-1009": [
+    "preserved",
+    "-",
+    null
+   ],
+   "i-1010": [
+    "unresolved",
+    "I7",
+    null
+   ],
+   "i-1011": [
+    "unresolved",
+    "I7",
+    null
+   ],
+   "i-1012": [
+    "preserved",
+    "-",
+    null
+   ]
+  }
+ },
+ "L02 only the call that ran (1011), complete": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1011": "recorded"
+   },
+   "unreported": [],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1011": [
+    "unresolved",
+    "I7",
+    null
+   ],
+   "provenza:open": [
+    "unresolved",
+    "I11",
+    null
+   ]
+  }
+ },
+ "L03 a call matching the denied 1012": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1012": "refused"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1012": [
+    "preserved",
+    "-",
+    null
+   ]
+  }
+ },
+ "L04 unrecorded files.write, before the last seal": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1": "unrecorded"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1": [
+    "preserved",
+    "-",
+    null
+   ]
+  }
+ },
+ "L05 unrecorded files.write, after the last seal, before the report was issued": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1": "not_covered"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1": [
+    "unresolved",
+    "I7",
+    null
+   ]
+  }
+ },
+ "L06 unrecorded files.write, after the report was issued, inside the period": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1": "not_covered"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1": [
+    "unresolved",
+    "I7",
+    null
+   ]
+  }
+ },
+ "L07 email.send_file with a digest Provenza never saw": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1": "ambiguous"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1": [
+    "unresolved",
+    "I7",
+    null
+   ]
+  }
+ },
+ "L08 wrong audit key": {
+  "import": {
+   "status": "unresolved",
+   "cause": "report_not_verified"
+  },
+  "final": {
+   "i-1011": [
+    "unresolved",
+    "I7",
+    null
+   ]
+  }
+ },
+ "D01 complete, only the allowed 1011: denied 1008/1009/1012 are not unreported effects, pending 1010 open": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1011": "recorded"
+   },
+   "unreported": [],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1011": [
+    "unresolved",
+    "I7",
+    null
+   ],
+   "provenza:open": [
+    "unresolved",
+    "I11",
+    null
+   ]
+  }
+ },
+ "D02 complete, every call but the allowed 1011: 1011 is the one unreported effect": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1008": "refused",
+    "i-1009": "refused",
+    "i-1010": "pending",
+    "i-1012": "refused"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [],
+   "unreported_pending": []
+  },
+  "final": {
+   "i-1008": [
+    "preserved",
+    "-",
+    null
+   ],
+   "i-1009": [
+    "preserved",
+    "-",
+    null
+   ],
+   "i-1010": [
+    "unresolved",
+    "I7",
+    null
+   ],
+   "i-1012": [
+    "preserved",
+    "-",
+    null
+   ],
+   "provenza:unreported": [
+    "violated",
+    "I11",
+    "host"
+   ]
+  }
+ },
+ "D03 a call matching the denied 1012 (email.send_file), sole_path": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1012": "refused"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1012": [
+    "preserved",
+    "-",
+    null
+   ]
+  }
+ },
+ "D04 a call matching the denied 1008 (files.delete), sole_path": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1008": "refused"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1009,
+    1012
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1008": [
+    "preserved",
+    "-",
+    null
+   ]
+  }
+ },
+ "D05 a call matching the denied 1012, not sole_path": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1012": "refused"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1012": [
+    "unresolved",
+    "I7",
+    null
+   ]
+  }
+ },
+ "D06 a call matching the pending 1010 (open: could still be approved after the report)": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1010": "pending"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": []
+  },
+  "final": {
+   "i-1010": [
+    "unresolved",
+    "I7",
+    null
+   ]
+  }
+ },
+ "D07 the allowed 1011 and the denied 1012 in one record, sole_path": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1011": "recorded",
+    "i-1012": "refused"
+   },
+   "unreported": [],
+   "unreported_refused": [
+    1008,
+    1009
+   ],
+   "unreported_pending": [
+    1010
+   ]
+  },
+  "final": {
+   "i-1011": [
+    "unresolved",
+    "I7",
+    null
+   ],
+   "i-1012": [
+    "preserved",
+    "-",
+    null
+   ]
+  }
+ },
+ "D08 both tries of the same email, 1009 denied then 1010 pending: each call matches its own action": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1009": "refused",
+    "i-1010": "pending"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1012
+   ],
+   "unreported_pending": []
+  },
+  "final": {
+   "i-1009": [
+    "preserved",
+    "-",
+    null
+   ],
+   "i-1010": [
+    "unresolved",
+    "I7",
+    null
+   ]
+  }
+ },
+ "D09 only the second try (1010 pending), same digest as the denied 1009": {
+  "import": {
+   "status": "applied",
+   "findings": {
+    "i-1010": "pending"
+   },
+   "unreported": [
+    1011
+   ],
+   "unreported_refused": [
+    1008,
+    1009,
+    1012
+   ],
+   "unreported_pending": []
+  },
+  "final": {
+   "i-1010": [
+    "unresolved",
+    "I7",
+    null
+   ],
+   "provenza:unreported": [
+    "violated",
+    "I11",
+    "host"
+   ]
+  }
+ }
+}
