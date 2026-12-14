@@ -33,18 +33,18 @@ The host signs, inside each invocation, the Provenza input digest it sent: `"x-p
    - `ambiguous`: actions with the same tool, but none with that digest;
    - `unrecorded`: no action with that tool at all in the period;
    - `not_covered`: the call is outside what the report proves. That stretch runs from the start of the period to the end of the period if a sealed action comes after it, and otherwise only to the last sealed action. It never runs past `issued_at`. Before Laziz Kironov's run on a live deployment (provenza#249), the profile used the whole period, so a call after the report existed could read as not executed. Provenza's own reading is that past the last sealed action, the report rests on the server's word ([proof-of-authority.md](https://github.com/kironovlaziz-del/provenza/blob/main/docs/proof-of-authority.md), "What it cannot show").
-6. **Unreported actions:** recorded actions of the agent in the period that no call in the packet accounts for, kept apart by decision: `unreported` (allowed), `unreported_refused` (denied) and `unreported_pending` (pending approval).
+6. **Unreported actions:** recorded actions of the agent in the period that no call in the packet accounts for, kept apart by decision: `unreported` (allowed), `unreported_refused` (denied) and `unreported_pending` (pending approval). Only `unreported` can change a result; the other two are for information.
 
 ## What it changes
 
 - **Not executed.** A call that is `unrecorded`, when `sole_path` is stated and AMEP's result was `unresolved` only for want of a receipt (I7, gap `receipt`), becomes `preserved`. Its basis names the report (`imported:provenza-completeness/1:<audit key>`) and the sole path (`sole_path:<operator>`).
-- **Refused.** A call that is `refused`, under the same conditions, also becomes `preserved`: the gateway that is the only path to the tools denied it, so nothing ran.
-- **Omitted from the record.** When `claim_complete` is stated and there are unreported allowed actions, the packet gets a result `violated` (I11), blamed on the host, whose record should have held them. A denied action ran nothing, so it isn't an omitted effect.
-- **Left open.** When `claim_complete` is stated and an action pending approval has no call, the packet gets a result `unresolved` (I11, gap `decision`, cause `pending_approval`): it could still have been approved and run after the report.
+- **Refused or pending.** A call that is `refused` or `pending`, under the same conditions, also becomes `preserved`: the gateway that is the only path to the tools denied it or held it for approval, so nothing ran. In Provenza a `pending_approval` action never runs and is never replayed. An approval (within 24 hours, otherwise the request expires as denied) only lets the agent make the same call again, once, within 60 minutes, and that repeat is a new action, recorded as `allowed` at its own time. The pending record keeps reading `pending_approval` (Laziz Kironov, provenza#249).
+- **Omitted from the record.** When `claim_complete` is stated and there are unreported allowed actions, the packet gets a result `violated` (I11), blamed on the host, whose record should have held them. A denied or pending action ran nothing, so it isn't an omitted effect, and a complete record stays complete without it.
+- **Approved repeats** need no rule of their own. Inside the proven stretch, a repeat is an allowed action like any other: a call matches it, or it is unreported and counts for I11. After that stretch, the call is `not_covered`. It has the pending action's input digest, so matching by time is what keeps the two apart.
 
 Nothing else changes. A `recorded` action doesn't make a call `preserved`: Provenza records a decision and digests, not a receipt AMEP can check against the declared effect.
 
-**Decisions** were added after Laziz Kironov's live run (provenza#249). His 17 cases on agent 293's report, and their expected results committed before the change, are in [`live/`](live/).
+**Decisions** were added after Laziz Kironov's live run (provenza#249). His 17 cases on agent 293's report, and their expected results committed before the change, are in [`live/`](live/). A first reading left a pending action without a call open (`unresolved`, I11); his reply on how approval works in Provenza corrected that, again with the expected results committed first. Three synthetic cases on the same report (`live/gen_synthetic.py`) cover a repeat after the proven stretch, a complete record missing only the pending action, and a call with the pending action's digest at another time. A repeat the report itself holds needs a report from the gateway.
 
 ## Why a false digest doesn't help the actor
 

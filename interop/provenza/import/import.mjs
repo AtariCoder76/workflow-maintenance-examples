@@ -66,8 +66,10 @@ export function importReport(packet, keys, trust, reportPath) {
     if (hits.length === 1) { matched.add(hits[0].action_id); decisions[inv.id] = hits[0].decision; findings[inv.id] = FINDING[hits[0].decision] ?? "ambiguous"; }
     else findings[inv.id] = same.length ? "ambiguous" : "unrecorded";
   }
-  // Only an allowed action can be an effect the record omits (I11). A denied one ran nothing. A pending one could
-  // still be approved after the report, so under a completeness claim it leaves the record open, not violated.
+  // Only an allowed action can be an effect the record omits (I11). A denied one ran nothing, and neither did a pending
+  // one: Provenza never runs or replays it. An approval only lets the agent make the same call again, and that repeat
+  // is a new action, recorded as allowed at its own time (Laziz Kironov, provenza#249). The pending lists are kept
+  // for information only.
   const left = d => actions.filter(a => !matched.has(a.action_id) && a.decision === d).map(a => a.action_id).sort((x, y) => x - y);
   const unreported = left("allowed"), unreportedRefused = left("denied"), unreportedPending = left("pending_approval");
 
@@ -79,16 +81,13 @@ export function importReport(packet, keys, trust, reportPath) {
     if (f === "unrecorded" && trust.sole_path && unknownOutcome)
       final[id] = { outcome: "preserved", invariant: "-", blame: null, gaps: [], basis: [...basis, `sole_path:${trust.provenza_operator}`],
         reason: `not executed: the gateway that is the only path to the tools (${trust.provenza_operator}) recorded no ${inv_tool(packet, id)} by agent ${report.agent_id} in the period` };
-    if (f === "refused" && trust.sole_path && unknownOutcome)
+    if ((f === "refused" || f === "pending") && trust.sole_path && unknownOutcome)
       final[id] = { outcome: "preserved", invariant: "-", blame: null, gaps: [], basis: [...basis, `sole_path:${trust.provenza_operator}`],
-        reason: `not executed: the gateway that is the only path to the tools (${trust.provenza_operator}) recorded this call by agent ${report.agent_id} as denied` };
+        reason: `not executed: the gateway that is the only path to the tools (${trust.provenza_operator}) recorded this call by agent ${report.agent_id} as ${f === "refused" ? "denied" : "pending approval, which never runs (an approved repeat is a new action)"}` };
   }
   if (trust.claim_complete && unreported.length)
     final["provenza:unreported"] = { outcome: "violated", invariant: "I11", blame: "host", gaps: [], basis,
       reason: `the gateway recorded allowed action(s) ${unreported.join(", ")} by agent ${report.agent_id} in the period that the AMEP record omits` };
-  if (trust.claim_complete && unreportedPending.length)
-    final["provenza:open"] = { outcome: "unresolved", invariant: "I11", blame: null, gaps: [{ need: "decision", cause: "pending_approval" }], basis,
-      reason: `action(s) ${unreportedPending.join(", ")} by agent ${report.agent_id} were pending approval when the report was issued and the AMEP record omits them: they could still have run` };
   return { import: { status: "applied", findings, unreported, unreported_refused: unreportedRefused, unreported_pending: unreportedPending }, final };
 }
 const FINDING = { allowed: "recorded", denied: "refused", pending_approval: "pending" };
