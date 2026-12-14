@@ -144,7 +144,7 @@ const cases = {
     note: "Deployed at 16:00, after the Gatekeeper's cache update at 15:21:56.909, when the product became untrusted. The registry's later answer shows the withdrawal.",
     objects: [mandate(), interp(), ...deploy("2026-12-05T16:00:00Z", "2026-12-05T16:00:05Z"), lookup("2026-12-05T16:01:00Z", CACHE_UPDATED)],
   },
-  "4-unresolved-too-close-to-the-cache-update": {
+  "4-preserved-5-s-before-the-cache-update-with-stated-precision": {
     note: "Deployed 5 seconds before the cache update, recorded on a different operator's clock. With the clocks' stated precision (SAG-CTR 1 ms, the deployment target 1 s), 5 seconds is enough to place the deployment before the withdrawal. Published under suite v0.3.19 as unresolved, when neither clock stated its precision and each counted as 5 seconds.",
     objects: [mandate(), interp(), ...deploy("2026-12-05T15:21:52Z", "2026-12-05T15:21:54Z"), lookup("2026-12-05T16:01:00Z", CACHE_UPDATED)],
   },
@@ -196,6 +196,16 @@ for (const [name, { note, objects, extra }] of Object.entries(cases)) {
 }
 writeFileSync(join(out, "keys.json"), JSON.stringify(KEYS, null, 1) + "\n");
 writeFileSync(join(out, "results.json"), JSON.stringify(results, null, 1) + "\n");
+// A packet's file name states its verdict, and readers file cases by it. Refuse to
+// write a name that disagrees with the current verifier (Xinghua Zhao's catch on case 4).
+const named = Object.entries(results.cases).filter(([k, v]) => {
+  const word = k.split("-")[1];
+  return ["preserved", "violated", "unresolved"].includes(word) && word !== v.verdict.outcome;
+});
+if (named.length) {
+  for (const [k, v] of named) console.error(`name/verdict mismatch: ${k} is ${v.verdict.outcome}`);
+  process.exit(1);
+}
 for (const [k, v] of Object.entries(results.cases)) {
   const r = v.results[0] || {};
   console.log(`${k}: ${v.verdict.outcome}  [${r.outcome} ${r.invariant ?? ""}${r.gaps ? " gaps=" + JSON.stringify(r.gaps) : ""}] ${r.reason ?? ""}`);
