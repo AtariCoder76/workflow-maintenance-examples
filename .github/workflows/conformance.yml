@@ -45,6 +45,9 @@ jobs:
           python -I verifier/python/amep_verifier.py --check interop/w3c-agent-identity/delegation-continuity
           node verifier/typescript/amep_verifier.mjs interop/w3c-agent-identity/delegation-continuity
 
+      - name: tau2-bench study packets match their generator, and both verifiers' CLIs agree with each other and expected.json
+        run: python -I interop/tau2-bench/generate.py --check
+
       - name: Both verifiers agree on every result of all three suites (spec 10.5, 10.8)
         run: python -I tools/compare_verifiers.py
 
