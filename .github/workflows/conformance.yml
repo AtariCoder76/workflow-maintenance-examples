@@ -45,6 +45,9 @@ jobs:
           python -I verifier/python/amep_verifier.py --check interop/w3c-agent-identity/delegation-continuity
           node verifier/typescript/amep_verifier.mjs interop/w3c-agent-identity/delegation-continuity
 
+      - name: MCP rug-pull cases match their generator, expected results and both verifiers
+        run: node interop/mcp-rug-pull/gen.mjs --check
+
       - name: Both verifiers agree on every result of all three suites (spec 10.5, 10.8)
         run: python -I tools/compare_verifiers.py
 
