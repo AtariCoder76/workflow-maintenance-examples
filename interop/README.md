@@ -40,6 +40,7 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | Example | What it shows | Data |
 |---|---|---|
 | [histor](histor/) | An MCP tool whose `readOnlyHint` switched to true while the tool still writes. The host's interpretation binds the definition by its per-tool digests (MCP binding 4.1). The case is from HISTOR's witnessed log, contributed by Alex (alexar76). | real tool data, constructed calls |
+| [mcp-rug-pull](mcp-rug-pull/) | The MCP rug pull: a tool's description changes after review and data leaves through a call to the approved tool. A pin on the reviewed definition keeps a call under the new one from reading as `preserved`; an independently observed release is `violated` (I5). Six cases, with expected results committed first. | synthetic, after Microsoft Incident Response's walkthrough of 30 June 2026 |
 | [teleport](teleport/MAPPING.md) | Teleport's MCP access audit events as AMEP evidence, pinned to 18.11.10 | Teleport fixtures |
 
 ### Software supply chain and trust status
