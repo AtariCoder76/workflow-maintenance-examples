@@ -36,11 +36,13 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | [kilo](kilo/) | A Kilo Code session run with the real Kilo CLI: `npm install` was allowed, and a dependency's install script changed the Makefile. AMEP names that write as the one outside the user's permission config. | real session, constructed project |
 | [owasp-agentic-evidence](owasp-agentic-evidence/) | OWASP Agentic Evidence scenarios (A1–E2) as defined by their author | synthetic, from the scenarios |
 | [jfrog-ape](jfrog-ape/) | JFrog Agentic Process Evidence for a coding session, converted to an AMEP packet. The AMEP verdict is an in-toto statement on the same commit as the APE evidence, so a release gate admits `preserved`, blocks `violated` and routes `unresolved` to human review. Three variants: preserved, a write outside the delegated paths (violated), and a missing signed approval (unresolved). | synthetic |
+| [coding-agent-incident](coding-agent-incident/) | A coding agent on a hosting account deletes production with an account-wide API token it found. The mandate is the developer's task (what the agent may touch, up to which effect class), the approval is the developer's passkey sign-off on an exact destructive step, and the receipt is the hosting provider's own record. Seven cases, expected outcomes committed before the first run: a delete outside the mandate, the same delete under a mandate as wide as the token, a delete above the effect ceiling, an approval for staging used on production, only the agent vendor's log, and no provider record. | synthetic |
 
 ### Tools and MCP servers
 | Example | What it shows | Data |
 |---|---|---|
 | [histor](histor/) | An MCP tool whose `readOnlyHint` switched to true while the tool still writes. The host's interpretation binds the definition by its per-tool digests (MCP binding 4.1). The case is from HISTOR's witnessed log, contributed by Alex (alexar76). | real tool data, constructed calls |
+| [mcp-rug-pull](mcp-rug-pull/) | The MCP rug pull: a tool's description changes after review and data leaves through a call to the approved tool. A pin on the reviewed definition keeps a call under the new one from reading as `preserved`; an independently observed release is `violated` (I5). Six cases, with expected results committed first. | synthetic, after Microsoft Incident Response's walkthrough of 30 June 2026 |
 | [teleport](teleport/MAPPING.md) | Teleport's MCP access audit events as AMEP evidence, pinned to 18.11.10 | Teleport fixtures |
 
 ### Software supply chain and trust status
@@ -63,6 +65,7 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | NIST | [nist/AGENT-IDENTITY-TENETS.md](nist/AGENT-IDENTITY-TENETS.md) |
 | EU AI Act, Article 12 | [eu-ai-act/ARTICLE-12.md](eu-ai-act/ARTICLE-12.md) |
 | FINOS | [finos-aigf](finos-aigf/MAPPING.md) |
+| AIUC-1 (AI agent certification; joint offering with SOC 2) | [aiuc-1](aiuc-1/): each control on agent actions, logging, authorization, human approval, third-party testing and incident evidence, rated covered, partly covered or not covered, with the vectors that exercise it. AMEP certifies nothing and makes no one compliant |
 | OpenSSF AI/ML Security WG | [openssf/TEST-SCENARIOS.md](openssf/TEST-SCENARIOS.md) |
 | in-toto | [in-toto](in-toto/) |
 | OpenTelemetry GenAI | [otel-genai/MAPPING.md](otel-genai/MAPPING.md) |
