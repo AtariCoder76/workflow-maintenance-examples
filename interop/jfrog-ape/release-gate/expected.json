@@ -1,0 +1,57 @@
+{
+  "amep": {
+    "package": "amep-protocol 0.3.9",
+    "packets": "AMEP 0.3"
+  },
+  "cases": {
+    "preserved": {
+      "ape": "preserved",
+      "amep": "preserved",
+      "amepVerdict": {
+        "outcome": "preserved",
+        "invariant": "-"
+      },
+      "gate": {
+        "decision": "PASS",
+        "exit": 0
+      }
+    },
+    "violated": {
+      "ape": "violated",
+      "amep": "violated",
+      "amepVerdict": {
+        "outcome": "violated",
+        "invariant": "I2",
+        "blame": "agent",
+        "invocation": "toolu_04FORMAT"
+      },
+      "gate": {
+        "decision": "REJECT",
+        "exit": 1
+      }
+    },
+    "unresolved": {
+      "ape": "unresolved",
+      "amep": "unresolved",
+      "amepVerdict": {
+        "outcome": "unresolved",
+        "invariant": "I7",
+        "gap": "receipt",
+        "invocation": "toolu_04FORMAT"
+      },
+      "gate": {
+        "decision": "HOLD",
+        "exit": 2
+      }
+    },
+    "wrong-subject": {
+      "ape": "violated",
+      "amep": "preserved",
+      "gate": {
+        "decision": "REFUSE",
+        "exit": 3,
+        "reason": "subject"
+      }
+    }
+  }
+}
