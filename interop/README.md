@@ -64,6 +64,7 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | NIST | [nist/AGENT-IDENTITY-TENETS.md](nist/AGENT-IDENTITY-TENETS.md) |
 | EU AI Act, Article 12 | [eu-ai-act/ARTICLE-12.md](eu-ai-act/ARTICLE-12.md) |
 | FINOS | [finos-aigf](finos-aigf/MAPPING.md) |
+| AIUC-1 (AI agent certification; joint offering with SOC 2) | [aiuc-1](aiuc-1/): each control on agent actions, logging, authorization, human approval, third-party testing and incident evidence, rated covered, partly covered or not covered, with the vectors that exercise it. AMEP certifies nothing and makes no one compliant |
 | OpenSSF AI/ML Security WG | [openssf/TEST-SCENARIOS.md](openssf/TEST-SCENARIOS.md) |
 | in-toto | [in-toto](in-toto/) |
 | OpenTelemetry GenAI | [otel-genai/MAPPING.md](otel-genai/MAPPING.md) |
