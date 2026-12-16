@@ -1399,6 +1399,7 @@ For claim sets C₁ (child) and C₂ (parent), **C₁ ⊑ C₂** (C₁ is equal 
 - If the parent's `depth` is present and greater than 0, the child's `depth` MUST be present and strictly less than the parent's.
 - If the parent's `depth` is present and equal to 0, the parent MUST NOT be delegated further. A child of it violates I1.
 - If the parent's `depth` is absent, the child's `depth` MAY be absent.
+- *(v0.3.38)* A `depth` that is not an unsigned integer (negative, fractional, or not a number) is malformed: `unresolved` (I7), need `well_formed_evidence`, with `ref` the node that carries it. Otherwise a node at −1 passes the rules above, since it is below its parent and not 0, and can be delegated again at −2, −3 and so on, past the stop at 0. JSON does not tell `1.0` from `1` (Section 12.1), so a depth written `1.0` is the integer 1. Found by the ADAE cross-reading (stafordtituss/amep#203, case `hop-gap`), whose importer gives a hop depth `max_hops − hop`, so a hop that claims one more than it is gets −1.
 
 ### 7.3 Meet
 

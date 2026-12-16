@@ -5,6 +5,15 @@ Specification drafts, conformance-suite versions and package versions are listed
 
 
 
+## A depth that isn't an unsigned integer, and the default-bound reason text (suite v0.3.38, unreleased)
+
+Proposed as suite v0.3.38, after the open #187 (v0.3.35), #192 (v0.3.36) and #201 (v0.3.37); renumber if they land in another order.
+
+- **Spec 7.2, a malformed `depth` (clarified).** Section 5.3 types `depth` as an unsigned integer, but neither reference verifier checked it. They checked only that a child's depth is below its parent's and that depth 0 isn't delegated, so a hop at −1 could keep delegating at −2, −3 and so on, past the depth-0 stop. A negative, fractional or non-numeric `depth`, on a mandate, a delegation or an intent, is now `unresolved` (I7), need `well_formed_evidence`, `ref` the node. `1.0` is the integer 1. Found by the ADAE cross-reading (#203, case `hop-gap`). A string depth also split the verifiers: Python gave `unresolved` (I7) from a type error, with the gap on the invocation, and JavaScript gave `preserved`.
+- **The default-bound reason (5.12.2 and 5.12.3, v0.3.20).** Where one key declares its skew and the other doesn't, the reason said the order rested on "the default Ns bound ..., which neither key declares". It now names the key that declares none, and the default it takes for it. The text is unchanged where both keys are silent. Reasons aren't part of any expected result, so no vector changes.
+- **The ordering gap's basis, pinned.** A session read the result's `basis` as empty for a call an hour after a revocation, with one key declaring 1 s and the other silent. Both verifiers already put the order on the gap (`bound` 6, `basis` `default`, each source's bound, `apparent_order`, `margin`), as 5.12.2 says. The result's own `basis` (5.12.8) names the trust assumptions of an order that was decided, and this one wasn't. A new vector pins the gap.
+- **Suite v0.3.38:** 837 core vectors (214 positive, 623 must-reject), 9 new: six malformed depths, one depth written `1.0`, and the two one-key-silent ordering cases. No existing outcome changes. `keys.json` gains one key.
+
 ## Release gate: every session of a process must be assessed (unreleased)
 
 `interop/jfrog-ape/release-gate/gate.py` checked that a verdict's packet came from one of the APE evidence's session logs, but not that every session was assessed. So a clean verdict on session 1 passed a process whose session 2 wrote outside the scope.
