@@ -5,6 +5,18 @@ Specification drafts, conformance-suite versions and package versions are listed
 
 
 
+## Release gate: every session of a process must be assessed (unreleased)
+
+`interop/jfrog-ape/release-gate/gate.py` checked that a verdict's packet came from one of the APE evidence's session logs, but not that every session was assessed. So a clean verdict on session 1 passed a process whose session 2 wrote outside the scope.
+
+- **The gate now takes one verdict and packet pair per session.** It refuses unless every session in `sessionsLogs[]` is assessed exactly once, and the worst verdict decides: any `violated` is REJECT, then any `unresolved` is HOLD, and PASS only if all are `preserved`.
+- **`--required-sessions` (new)** takes the orchestrator's own list of the sessions a release needs. Every listed session must be declared and assessed, so a session the APE evidence leaves out is caught too.
+- **New fixtures:** `two-sessions` (one clean session and one that rewrites `config/prod/limits.yaml`) and `two-clean`, with seven new cases, committed as expected results before the gate changed. Against the old gate, four of them failed. The existing cases reproduce byte for byte, and both reference verifiers agree on every packet.
+- **`interop/jfrog-ape/gate.py`** (the earlier example) now refuses any process that doesn't declare exactly one session, and checks that the packet is about that session.
+- **The README** now states what a release gate can't do: undo an action already taken, run an approval workflow, or find sessions the evidence and orchestrator don't name. The observer receipts are fixtures.
+
+No specification or suite change; no existing vector changes.
+
 ## The results a call acted on, who was paid, and how long evidence is kept (suite v0.3.34, unreleased)
 
 Builds on suite v0.3.33. Three gaps that no AMEP record covered.
