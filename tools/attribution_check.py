@@ -40,8 +40,9 @@ def check_commits(rng: str) -> int:
     print(f"COMMIT ATTRIBUTION in {rng} ({n} commit(s); must be empty):")
     print("\n".join("  " + b for b in bad) or "  none")
     if bad:
-        print("Remove the trailer or author line (for example `git rebase -i` and reword, or squash-merge with a clean "
-              "message) and push again. This repository does not credit AI products or tools as authors.")
+        print("In this repository, commit authors and Co-authored-by trailers are for people. Please disclose any AI "
+              "or tool use in the pull request description instead, then reword the commit (for example `git rebase "
+              "-i`) and push again.")
     return 1 if bad else 0
 
 
