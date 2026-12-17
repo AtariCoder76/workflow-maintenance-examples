@@ -205,6 +205,11 @@ EQUIVALENT = {
     # spec 5.12.2 (v0.3.20): `before` only chooses the words "before" or "after" in the reason of the deferred default-bound
     # ordering hold. Outcome, invariant, gaps and order members are the same either way (paper/eval/mutant-witnesses.json).
     'before = t < r_t + w',
+    # v0.3.40: the claim-set presence check and the call-statement observer check. With either deleted, the same malformed
+    # input raises a few lines later and evaluate() returns the same unresolved (I7); only the gap moves to the invocation,
+    # and this tool compares outcomes, not gaps. Vectors cover both (claims that aren't an object; observed_by not a string).
+    '_check(bad is not None, "unresolved", "I7", f"{n[\'id\']}: {bad}", need="well_formed_evidence", ref=n[\'id\'])',
+    '_check(not isinstance(c.get("observed_by"), str), "unresolved", "I7", "call statement names no observer"',
 }
 
 
