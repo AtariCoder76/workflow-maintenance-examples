@@ -39,7 +39,7 @@ PYTHONPATH=../../../../packages/python/src python3 ../gate.py \
   --accepted-mandate delegation-scope.json
 ```
 
-With `amep-protocol` 0.3.9 installed from PyPI, `PYTHONPATH` isn't needed.
+`amep-protocol` 0.3.9 as published on PyPI predates the session-log subject and `predicate.mandate` (both are in this repository's `packages/python`, unreleased), so use this repository's sources with `PYTHONPATH` as above until the next release.
 
 A process with several sessions needs one `--amep-verdict` and `--packet` pair per session, in the same order:
 
