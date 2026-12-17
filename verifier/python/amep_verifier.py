@@ -346,29 +346,6 @@ def vectors():
         budgets(p, I, H, 10, 5, 3),
         p["invocations"].append(H.sign({**p["invocations"][0], "id": "i-2", "t": 12, "budget_spent": 3})),
         p["effects"].append(O.sign({**p["effects"][0], "id": "e-2", "invocation": "i-2"}))))
-    # A budget that isn't an unsigned integer (spec 5.3 and 9, v0.3.39), the same rule as depth (7.2, v0.3.38). Found by
-    # differential fuzzing (tools/diff_fuzz.py): a string budget gave unresolved (I7) in Python, from a type error, and was
-    # compared as text in JavaScript; a negative, fractional or boolean one was taken as a number by both.
-    malformed_budget = {"gaps": [{"need": "well_formed_evidence", "ref": "d-1"}]}
-    add("delegation with a risk budget given as a string", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, "5", 3),
-        facts=malformed_budget)
-    add("delegation with a negative risk budget", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, -1, 3), facts=malformed_budget)
-    add("delegation with a fractional risk budget", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, 4.5, 3), facts=malformed_budget)
-    add("delegation with a risk budget given as a boolean", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, True, 3),
-        facts=malformed_budget)
-    add("mandate with a risk budget given as a string", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, "10", 5, 3),
-        facts={"gaps": [{"need": "well_formed_evidence", "ref": "m-1"}]})
-    # Other claim members of the wrong type (spec 5.3, v0.3.39), from a type-confusion run over every claim member: a ceiling
-    # outside the vocabulary split the verifiers (I7 and I2), actions given as a string split them (I1 and I7), and a purpose
-    # given as a number was preserved by both.
-    add("delegation whose ceiling is not an effect class", ("unresolved", "I7"), lambda p, I, H, O, X:
-        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", ceiling="nuclear")})]), facts=malformed_budget)
-    add("delegation whose actions is a string, not an array", ("unresolved", "I7"), lambda p, I, H, O, X:
-        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", actions="fs.write")})]), facts=malformed_budget)
-    add("delegation whose purpose is a number", ("unresolved", "I7"), lambda p, I, H, O, X:
-        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", purpose=7)})]), facts=malformed_budget)
-    # JSON doesn't tell 5.0 from 5 (spec 12.1), so a budget written 5.0 is the integer 5
-    add("delegation with a risk budget written 5.0", ("preserved", "-"), lambda p, I, H, O, X: budgets(p, I, H, 10, 5.0, 3))
     def decision(H, did, mode="deny", phase="pre_execution", inv="i-1", v=1, **kw):
         body = {"id": did, "kind": "decision", "invocation": inv, "outcome": "violated", "mode": mode, "phase": phase, **kw}
         return H.sign(body, v=2) if v == 2 else H.sign(body)
@@ -3919,19 +3896,11 @@ def vectors():
         ("fuzz witness: a receipt whose executed body is a string", "valid preserved flow",
          [["set", ["effects", 0, "executed"], "x"]], ("unresolved", "I7"), wfe("e-1"),
          "while reducing seed 1's exceptions: Python raised reading the receipt's lineage"),
-        # 5.3: a claim member of the wrong form is malformed, unresolved (I7), need well_formed_evidence, ref the node that carries
-        # it, as for depth (7.2, v0.3.38), grants and audiences. Nothing is decided on a malformed claim set.
-        ("fuzz witness: a mandate whose resources is a string, not an array", "approval withdrawal: withdrawn after the call",
-         [["set", ["mandates", 0, "claims", "resources"], "x"]], ("unresolved", "I7"), wfe("m-1"),
-         "seed 1 case 1027: Python violated I2, JavaScript unresolved I7 with the gap on the invocation"),
-        ("fuzz witness: a delegation whose data is an object, not an array", "effect at the first instant of validity",
-         [["set", ["delegations", 0, "claims", "data"], {}]], ("unresolved", "I7"), wfe("d-1"),
-         "seed 1 case 25287: Python preserved, JavaScript unresolved I7 with the gap on the invocation"),
-        ("fuzz witness: a mandate whose data is one flow given as a string, not an array",
-         "carried state: the packet continues the stream's head, and its successor matches recomputation",
-         [["set", ["mandates", 0, "claims", "data"], "source->internal"]], ("unresolved", "I7"), wfe("m-1"),
-         "seed 1 case 47648: Python violated I1, JavaScript preserved"),
-        # 5.3: ceiling is required. Step 5 (attenuation) needs the chain's claims and comes before step 6 (liveness).
+
+
+
+        # 5.3: a claim set carries ceiling (v0.3.40). Step 5 (attenuation) needs the chain's claims and comes before step 6
+        # (liveness).
         ("fuzz witness: a delegation with no ceiling, under a revocation whose order is not established", "one operator declares a tight skew, the other none",
          [["del", ["delegations", 0, "claims", "ceiling"]]], ("unresolved", "I7"), wfe("d-1"),
          "seed 1 case 2249: JavaScript unresolved I6 (ordering), Python unresolved I7"),

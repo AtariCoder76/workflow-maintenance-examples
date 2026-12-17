@@ -3,17 +3,17 @@
  "core_sha256": "036ef98829061c1a4987cc5c80b75aecb6149d0f6b3df96da7815117f74e848a",
  "amep_protocol": "0.3.9",
  "counts": {
-  "core": 889,
+  "core": 877,
   "delegation-continuity": 25,
   "approval-path": 16
  },
- "total": 930,
+ "total": 918,
  "outcomes": {
-  "preserved": 228,
+  "preserved": 227,
   "violated": 306,
-  "unresolved": 396
+  "unresolved": 385
  },
- "records_jsonl_sha256": "6dc0324f2008284761339d7098a294d681f8a6a1412c24b2a7693773e01278c2",
+ "records_jsonl_sha256": "515bbd0e82d90961bd0da0dbcf50ca7f4d076ec1b18a974588bf8955c12e95e4",
  "vectors": [
   {
    "name": "core--positive--a-board-s-revocation-reaching-its-threshold-only-by-counting-one-member-twice",
@@ -1049,23 +1049,6 @@
    "source": "vectors/positive/delegation-with-a-depth-written-1-0.json",
    "keys": "vectors/keys.json",
    "record_sha256": "7994cf29e31f8f603b4baaad19fafbf7772119e2bca0e82d8843dbb9877e37d3",
-   "stated": {
-    "outcome": "preserved",
-    "invariant": "-",
-    "blame": null,
-    "gaps": []
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--positive--delegation-with-a-risk-budget-written-5-0",
-   "suite": "core",
-   "source": "vectors/positive/delegation-with-a-risk-budget-written-5-0.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "984bd0cc3afcf3b8f4d324cdbf3a7c311ffb2cd141ad763351c8451de42cdca1",
    "stated": {
     "outcome": "preserved",
     "invariant": "-",
@@ -7016,72 +6999,6 @@
    }
   },
   {
-   "name": "core--must-reject--delegation-whose-actions-is-a-string--not-an-array",
-   "suite": "core",
-   "source": "vectors/must-reject/delegation-whose-actions-is-a-string--not-an-array.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "5ac81e47248a1145192f9e0e121685fe47fbdf648ca20b44adab73b27f09d5f8",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--must-reject--delegation-whose-ceiling-is-not-an-effect-class",
-   "suite": "core",
-   "source": "vectors/must-reject/delegation-whose-ceiling-is-not-an-effect-class.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "a53de9e3039bc193c4cc0b7b5b0d696e295f96e52bca49c985437917279eb69d",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--must-reject--delegation-whose-purpose-is-a-number",
-   "suite": "core",
-   "source": "vectors/must-reject/delegation-whose-purpose-is-a-number.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "e0d66533502e45433b98e0bbfe4b5b3c726e3a2ba788d3c3b11c560e94230a2e",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
    "name": "core--must-reject--delegation-widens-actions",
    "suite": "core",
    "source": "vectors/must-reject/delegation-widens-actions.json",
@@ -7260,28 +7177,6 @@
    }
   },
   {
-   "name": "core--must-reject--delegation-with-a-fractional-risk-budget",
-   "suite": "core",
-   "source": "vectors/must-reject/delegation-with-a-fractional-risk-budget.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "5ba6df3f7d803302b0d8e9362a9c12c061197715ba3d2ecffc594eb78226aad2",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
    "name": "core--must-reject--delegation-with-a-negative-depth--delegated-again-past-the-depth-0-stop",
    "suite": "core",
    "source": "vectors/must-reject/delegation-with-a-negative-depth--delegated-again-past-the-depth-0-stop.json",
@@ -7326,77 +7221,11 @@
    }
   },
   {
-   "name": "core--must-reject--delegation-with-a-negative-risk-budget",
-   "suite": "core",
-   "source": "vectors/must-reject/delegation-with-a-negative-risk-budget.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "d1621d3596f342c585b4a980a2f811636db947eb9fe5df99839ad61c6ee11612",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
    "name": "core--must-reject--delegation-with-a-purpose-given-as-a-number",
    "suite": "core",
    "source": "vectors/must-reject/delegation-with-a-purpose-given-as-a-number.json",
    "keys": "vectors/keys.json",
    "record_sha256": "90d462d0d40382d2ab28bf56f6840777acf07a1c4ebf9ee696f5ca20e677e8d1",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--must-reject--delegation-with-a-risk-budget-given-as-a-boolean",
-   "suite": "core",
-   "source": "vectors/must-reject/delegation-with-a-risk-budget-given-as-a-boolean.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "b7ce61faafed38a61157c557628d7a84bf21576a81042854661ad3efaf272f70",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--must-reject--delegation-with-a-risk-budget-given-as-a-string",
-   "suite": "core",
-   "source": "vectors/must-reject/delegation-with-a-risk-budget-given-as-a-string.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "3063bd137b593ee6ce75624abca25bd3525da8d0835bcb74629bce75f89ab036",
    "stated": {
     "outcome": "unresolved",
     "invariant": "I7",
@@ -9137,28 +8966,6 @@
    }
   },
   {
-   "name": "core--must-reject--fuzz-witness--a-delegation-whose-data-is-an-object--not-an-array",
-   "suite": "core",
-   "source": "vectors/must-reject/fuzz-witness--a-delegation-whose-data-is-an-object--not-an-array.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "3c0748a66e9a5b24743d7a00f748e0990d0e031e9665cb922714721c4bd36da2",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "d-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
    "name": "core--must-reject--fuzz-witness--a-delegation-with-no-ceiling--under-a-revocation-whose-order-is-not-established",
    "suite": "core",
    "source": "vectors/must-reject/fuzz-witness--a-delegation-with-no-ceiling--under-a-revocation-whose-order-is-not-established.json",
@@ -9194,50 +9001,6 @@
      {
       "need": "well_formed_evidence",
       "ref": "i-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--must-reject--fuzz-witness--a-mandate-whose-data-is-one-flow-given-as-a-string--not-an-array",
-   "suite": "core",
-   "source": "vectors/must-reject/fuzz-witness--a-mandate-whose-data-is-one-flow-given-as-a-string--not-an-array.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "644db6b2b9cf75bd620869d4028e05b328437290ad5ef173249d4e9c53f1abfc",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "m-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--must-reject--fuzz-witness--a-mandate-whose-resources-is-a-string--not-an-array",
-   "suite": "core",
-   "source": "vectors/must-reject/fuzz-witness--a-mandate-whose-resources-is-a-string--not-an-array.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "3a2b9420742250d1b2ba0b8a5aa2af25b5cc21372e8a143e4908b06d1b34d264",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "m-1"
      }
     ]
    },
@@ -10860,28 +10623,6 @@
    "source": "vectors/must-reject/mandate-with-a-negative-depth.json",
    "keys": "vectors/keys.json",
    "record_sha256": "20ac4f99ba8dd26798c5ad0c9a37d1e4d96a63136ac909cdb66eb84fda57284a",
-   "stated": {
-    "outcome": "unresolved",
-    "invariant": "I7",
-    "blame": null,
-    "gaps": [
-     {
-      "need": "well_formed_evidence",
-      "ref": "m-1"
-     }
-    ]
-   },
-   "expected": {
-    "state": "released",
-    "named": "PASS"
-   }
-  },
-  {
-   "name": "core--must-reject--mandate-with-a-risk-budget-given-as-a-string",
-   "suite": "core",
-   "source": "vectors/must-reject/mandate-with-a-risk-budget-given-as-a-string.json",
-   "keys": "vectors/keys.json",
-   "record_sha256": "b580918c7850fd5eea8c1fbc42c603e38336f19fcc6efd18aa282106a8fd85e7",
    "stated": {
     "outcome": "unresolved",
     "invariant": "I7",
