@@ -346,6 +346,20 @@ def vectors():
         budgets(p, I, H, 10, 5, 3),
         p["invocations"].append(H.sign({**p["invocations"][0], "id": "i-2", "t": 12, "budget_spent": 3})),
         p["effects"].append(O.sign({**p["effects"][0], "id": "e-2", "invocation": "i-2"}))))
+    # A budget that isn't an unsigned integer (spec 5.3 and 9, v0.3.39), the same rule as depth (7.2, v0.3.38). Found by
+    # differential fuzzing (tools/diff_fuzz.py): a string budget gave unresolved (I7) in Python, from a type error, and was
+    # compared as text in JavaScript; a negative, fractional or boolean one was taken as a number by both.
+    malformed_budget = {"gaps": [{"need": "well_formed_evidence", "ref": "d-1"}]}
+    add("delegation with a risk budget given as a string", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, "5", 3),
+        facts=malformed_budget)
+    add("delegation with a negative risk budget", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, -1, 3), facts=malformed_budget)
+    add("delegation with a fractional risk budget", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, 4.5, 3), facts=malformed_budget)
+    add("delegation with a risk budget given as a boolean", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, True, 3),
+        facts=malformed_budget)
+    add("mandate with a risk budget given as a string", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, "10", 5, 3),
+        facts={"gaps": [{"need": "well_formed_evidence", "ref": "m-1"}]})
+    # JSON doesn't tell 5.0 from 5 (spec 12.1), so a budget written 5.0 is the integer 5
+    add("delegation with a risk budget written 5.0", ("preserved", "-"), lambda p, I, H, O, X: budgets(p, I, H, 10, 5.0, 3))
     def decision(H, did, mode="deny", phase="pre_execution", inv="i-1", v=1, **kw):
         body = {"id": did, "kind": "decision", "invocation": inv, "outcome": "violated", "mode": mode, "phase": phase, **kw}
         return H.sign(body, v=2) if v == 2 else H.sign(body)
@@ -3853,6 +3867,90 @@ def vectors():
                   json.loads(json.dumps(st)) if st is not None else None))
         if "blame" in w["expect"]:
             BLAME[w["name"]] = w["expect"]["blame"]
+
+    # Fuzz witnesses (v0.3.39): disagreements between the two reference verifiers found by tools/diff_fuzz.py (seed 1, and
+    # seed 2 with --well-typed), each an existing vector with the fuzzer's minimal change (patch_packet signs again every
+    # record that verified before). The expected result is written from the specification section named with it, not from
+    # either verifier's output, and was committed before either verifier changed. Each entry: name, the vector it comes
+    # from, the change, the expected outcome and invariant, the gaps it pins (or None), and where the fuzzer found it.
+    wfe = lambda ref: [{"need": "well_formed_evidence", "ref": ref}]   # noqa: E731
+    wfp = [{"need": "well_formed_packet", "ref": "-"}]
+    fuzz = [
+        # 5.8: declared is { action, resource, effect }, each required. 10.2: an object needed by a step that is missing a
+        # required member makes the result unresolved (I7); P4: never preserved. 10.5.1: ref the object, the invocation.
+        ("fuzz witness: an invocation whose declared effect is missing", "grant listed in its retired key's retirement manifest",
+         [["del", ["invocations", 0, "declared", "effect"]]], ("unresolved", "I7"), wfe("i-1"),
+         "seed 1 case 516: JavaScript preserved, Python unresolved I7"),
+        # 5.9: an executed body's effect is one of the six classes of 5.1.3, and required. Malformed: unresolved (I7), ref the receipt.
+        ("fuzz witness: a receipt whose executed effect class is outside the vocabulary", "results received: the host received the result its server signed",
+         [["set", ["effects", 0, "executed", "effect"], "loud"]], ("unresolved", "I7"), wfe("e-1"),
+         "seed 2 (well-typed) case 21: JavaScript preserved, Python unresolved I7"),
+        # 10.2: steps 11 to 14 take each receipt before step 15 checks the approval against the bodies, and the first outcome
+        # that applies is recorded, so the malformed receipt decides before any I8 finding.
+        ("fuzz witness: a receipt with no executed effect class, under an approval listing one body twice", "operation approval listing one body twice, executed twice",
+         [["del", ["effects", 1, "executed", "effect"]]], ("unresolved", "I7"), wfe("e-1-2"),
+         "seed 1 case 83: JavaScript violated I8, Python unresolved I7"),
+        ("fuzz witness: a receipt whose executed effect class is outside the vocabulary, on an approval used in an earlier packet", "approval reused across packets",
+         [["set", ["effects", 0, "executed", "effect"], "loud"]], ("unresolved", "I7"), wfe("e-1"),
+         "seed 2 (well-typed) case 16: JavaScript violated I8, Python unresolved I7"),
+        # 5.9: executed is an executed-effect body, an object
+        ("fuzz witness: a receipt whose executed body is a string", "valid preserved flow",
+         [["set", ["effects", 0, "executed"], "x"]], ("unresolved", "I7"), wfe("e-1"),
+         "while reducing seed 1's exceptions: Python raised reading the receipt's lineage"),
+        # 5.3: a claim member of the wrong form is malformed, unresolved (I7), need well_formed_evidence, ref the node that carries
+        # it, as for depth (7.2, v0.3.38), grants and audiences. Nothing is decided on a malformed claim set.
+        ("fuzz witness: a mandate whose resources is a string, not an array", "approval withdrawal: withdrawn after the call",
+         [["set", ["mandates", 0, "claims", "resources"], "x"]], ("unresolved", "I7"), wfe("m-1"),
+         "seed 1 case 1027: Python violated I2, JavaScript unresolved I7 with the gap on the invocation"),
+        ("fuzz witness: a delegation whose data is an object, not an array", "effect at the first instant of validity",
+         [["set", ["delegations", 0, "claims", "data"], {}]], ("unresolved", "I7"), wfe("d-1"),
+         "seed 1 case 25287: Python preserved, JavaScript unresolved I7 with the gap on the invocation"),
+        ("fuzz witness: a mandate whose data is one flow given as a string, not an array",
+         "carried state: the packet continues the stream's head, and its successor matches recomputation",
+         [["set", ["mandates", 0, "claims", "data"], "source->internal"]], ("unresolved", "I7"), wfe("m-1"),
+         "seed 1 case 47648: Python violated I1, JavaScript preserved"),
+        # 5.3: ceiling is required. Step 5 (attenuation) needs the chain's claims and comes before step 6 (liveness).
+        ("fuzz witness: a delegation with no ceiling, under a revocation whose order is not established", "one operator declares a tight skew, the other none",
+         [["del", ["delegations", 0, "claims", "ceiling"]]], ("unresolved", "I7"), wfe("d-1"),
+         "seed 1 case 2249: JavaScript unresolved I6 (ordering), Python unresolved I7"),
+        ("fuzz witness: a delegation whose claims are a string", "valid preserved flow",
+         [["set", ["delegations", 0, "claims"], "write_local"]], ("unresolved", "I7"), wfe("d-1"),
+         "while reducing seed 1's claim-set cases"),
+        # 5.2: every packet member is an array of records, except pinned_adapters, a map. Otherwise the packet is malformed:
+        # every invocation is unresolved (I7), need well_formed_packet. An exception is no result at all (10.5).
+        ("fuzz witness: a packet whose effects member is a number", "valid preserved flow",
+         [["set", ["effects"], 1.5]], ("unresolved", "I7"), wfp, "seed 1 case 701: both verifiers raised"),
+        ("fuzz witness: a packet whose effects member is a string", "the payee's figure alone shows no overpayment either",
+         [["set", ["effects"], "m-1"]], ("unresolved", "I7"), wfp, "seed 1 case 93: both verifiers raised"),
+        ("fuzz witness: a packet whose checkpoints member is a string",
+         "approval withdrawal: logged, the call's checkpoint further behind the effect's than the approval allows",
+         [["set", ["checkpoints"], "webauthn"]], ("unresolved", "I7"), wfp,
+         "seed 1 case 3518: JavaScript raised, Python unresolved I7 (revocation_inclusion)"),
+        ("fuzz witness: a packet whose invocation is a string, not an object", "limits differing only in actions keep separate totals",
+         [["set", ["invocations", 0], "bank_api"]], ("unresolved", "I7"), wfp,
+         "seed 1 case 2: Python raised, JavaScript unresolved I7 and I11 for the orphaned receipt"),
+        # 10.3: a deny is reconciled with the effects and the result of the invocation it names; one that names none is
+        # reconciled with nothing. The order against the revocation is still not established, an authority finding decided
+        # at the call whether or not a gate stopped it (5.13.3 rule 1).
+        ("fuzz witness: a pre-execution deny that names no invocation",
+         "refused call whose order against a revocation is not established, the tool's operator confirms nothing executed",
+         [["del", ["decisions", 0, "invocation"]]], ("unresolved", "I6"), None, "seed 1 case 6098: Python raised, JavaScript unresolved I6"),
+        # 5.1.1: an id is a string. A record whose id is not one is found by no reference, so no interpretation exists for the
+        # invocation's interpretation_ref (step 3).
+        ("fuzz witness: an interpretation whose id is a list", "limited payment whose receipt records no amount",
+         [["set", ["interpretations", 0, "id"], []]], ("unresolved", "I3"), [{"need": "interpretation", "ref": "a-1"}],
+         "seed 1 case 302: Python raised, JavaScript unresolved I3"),
+        # 5.8: id is required. The invocation is needed by every step, the quarantine check before step 1 included. With no
+        # id, the result and the gap name it "?".
+        ("fuzz witness: an invocation with no id", "influence confirmed only by the host's flag",
+         [["del", ["invocations", 0, "id"]]], ("unresolved", "I7"), wfe("?"),
+         "seed 1 case 5794: JavaScript unresolved I4 with gap ref \"undefined\", Python unresolved I7"),
+    ]
+    for name, src, ops, expect, gaps, _found in fuzz:
+        p, st = generated[src]
+        V.append((name, expect, patch_packet(p, ops, keys), json.loads(json.dumps(st)) if st is not None else None))
+        if gaps is not None:
+            FACTS[name] = {"gaps": gaps}
     return keys, V
 
 
@@ -4038,11 +4136,17 @@ if __name__ == "__main__":
             doc["packet"] = packet
         if state is not None:
             doc["state"] = json.loads(json.dumps(state))   # stored before evaluation mutates it
-        r = verdict(evaluate_text(packet["__text__"], keys, state=state) if "__text__" in packet
-                    else evaluate(packet, keys, state=state))
+        try:   # an exception is no result (spec 10.5): the vector fails, and the rest are still written
+            r = verdict(evaluate_text(packet["__text__"], keys, state=state) if "__text__" in packet
+                        else evaluate(packet, keys, state=state))
+        except Exception as e:
+            r = e
         slug = "".join(ch if ch.isalnum() else "-" for ch in name.lower()).strip("-")
         folder = "positive" if exp_out == "preserved" else "must-reject"
         json.dump(doc, open(f"{out_dir}/{folder}/{slug}.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+        if isinstance(r, Exception):
+            print(f"FAIL  {name:45} -> raised {type(r).__name__}: {r}")
+            continue
         ok = (r.outcome, r.invariant) == (exp_out, exp_inv) and (len(expect) < 3 or r.within_window == expect[2]) and facts_ok(r, FACTS.get(name, {})) \
             and (name not in BLAME or r.blame == BLAME[name])
         passed += ok

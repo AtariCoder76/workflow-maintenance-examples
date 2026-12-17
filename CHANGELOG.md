@@ -5,6 +5,18 @@ Specification drafts, conformance-suite versions and package versions are listed
 
 
 
+## Malformed input the two verifiers disagreed on, found by differential fuzzing (suite v0.3.39, unreleased)
+
+Proposed as suite v0.3.39, after v0.3.38 (#208); renumber if they land in another order.
+
+`tools/diff_fuzz.py` (from the mutation branch, merged here) runs both reference verifiers on seeded structural changes to the vectors. Two runs, one with any structure and one `--well-typed`, found packets on which one verifier gave `preserved` and the other `unresolved` (I7), packets on which one decided on a malformed claim set, and packets on which one or both raised instead of giving a result. The rule is the one P4 and Section 10.2 already give: malformed evidence is `unresolved` (I7), never `preserved`, and nothing is decided on it.
+
+- **Spec 5.2, packet members (clarified).** A record list that is not an array of objects, or a `pinned_adapters` that is not a map of strings, makes the packet malformed: every invocation `unresolved` (I7), need `well_formed_packet`. A record whose `id` is not a string is found by no reference.
+- **Spec 5.3, the form of a claim set (clarified).** A claim set that is not an object, lacks `ceiling` or `exp`, carries neither `actions` and `resources` nor `grants`, or has a member of the wrong type, is `unresolved` (I7), need `well_formed_evidence`, `ref` the node, checked before attenuation, as for `depth` in v0.3.38. That includes `budget`: a negative, fractional, boolean or string budget is malformed, and `5.0` is the integer 5.
+- **Spec 10.2, an invocation's and a receipt's form (clarified).** An invocation without a string `id`, a valid `t` or a well-formed `declared` is malformed before every step, `ref` its id or `?`. A receipt whose executed body lacks a string `action` or `resource`, an effect class or a valid `t` is malformed at step 11, right after its signature, `ref` the receipt, so it is found before an approval is checked against it (step 15).
+- **Spec 10.3 (clarified).** A decision that names no invocation is reconciled with nothing.
+- **Suite v0.3.39:** 874 core vectors (216 positive, 658 must-reject), 37 new: the 14 mutant witnesses of `paper/eval/mutant-witnesses.json`, 6 risk budgets (five malformed, one written `5.0`), and 17 fuzz witnesses, each an existing vector with the fuzzer's minimal change. No existing outcome changes. Spec 15.2 now gives the suite's true size (it still said 828).
+
 ## A depth that isn't an unsigned integer, and the default-bound reason text (suite v0.3.38, unreleased)
 
 Proposed as suite v0.3.38, after the open #187 (v0.3.35), #192 (v0.3.36) and #201 (v0.3.37); renumber if they land in another order.

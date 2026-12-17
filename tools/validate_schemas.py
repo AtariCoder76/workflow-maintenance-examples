@@ -14,6 +14,30 @@ SDIR = os.path.join(ROOT, "schemas", "v0.2")
 SCHEMAS = {f: json.load(open(os.path.join(SDIR, f))) for f in os.listdir(SDIR) if f.endswith(".json")}
 # Vectors that are deliberately not schema-valid (they test the verifier's handling of malformed input).
 EXPECTED_INVALID = {"must-reject/malformed-timestamp.json",
+                    # v0.3.39: a budget that is not an unsigned integer (spec 5.3 and 9), and the fuzz witnesses
+                    # (tools/diff_fuzz.py): one malformed member, record or packet member each
+                    "must-reject/delegation-with-a-risk-budget-given-as-a-string.json",
+                    "must-reject/delegation-with-a-negative-risk-budget.json",
+                    "must-reject/delegation-with-a-fractional-risk-budget.json",
+                    "must-reject/delegation-with-a-risk-budget-given-as-a-boolean.json",
+                    "must-reject/mandate-with-a-risk-budget-given-as-a-string.json",
+                    "must-reject/fuzz-witness--an-invocation-whose-declared-effect-is-missing.json",
+                    "must-reject/fuzz-witness--a-receipt-whose-executed-effect-class-is-outside-the-vocabulary.json",
+                    "must-reject/fuzz-witness--a-receipt-with-no-executed-effect-class--under-an-approval-listing-one-body-twice.json",
+                    "must-reject/fuzz-witness--a-receipt-whose-executed-effect-class-is-outside-the-vocabulary--on-an-approval-used-in-an-earlier-packet.json",
+                    "must-reject/fuzz-witness--a-receipt-whose-executed-body-is-a-string.json",
+                    "must-reject/fuzz-witness--a-mandate-whose-resources-is-a-string--not-an-array.json",
+                    "must-reject/fuzz-witness--a-delegation-whose-data-is-an-object--not-an-array.json",
+                    "must-reject/fuzz-witness--a-mandate-whose-data-is-one-flow-given-as-a-string--not-an-array.json",
+                    "must-reject/fuzz-witness--a-delegation-with-no-ceiling--under-a-revocation-whose-order-is-not-established.json",
+                    "must-reject/fuzz-witness--a-delegation-whose-claims-are-a-string.json",
+                    "must-reject/fuzz-witness--a-packet-whose-effects-member-is-a-number.json",
+                    "must-reject/fuzz-witness--a-packet-whose-effects-member-is-a-string.json",
+                    "must-reject/fuzz-witness--a-packet-whose-checkpoints-member-is-a-string.json",
+                    "must-reject/fuzz-witness--a-packet-whose-invocation-is-a-string--not-an-object.json",
+                    "must-reject/fuzz-witness--a-pre-execution-deny-that-names-no-invocation.json",
+                    "must-reject/fuzz-witness--an-interpretation-whose-id-is-a-list.json",
+                    "must-reject/fuzz-witness--an-invocation-with-no-id.json",
                     # v0.3.38: a depth that is not an unsigned integer (spec 7.2)
                     "must-reject/delegation-with-a-negative-depth.json",
                     "must-reject/delegation-with-a-negative-depth--delegated-again-past-the-depth-0-stop.json",
