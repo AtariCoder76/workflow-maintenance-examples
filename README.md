@@ -223,6 +223,8 @@ python3 -I tools/vector_index.py --check
 
 CI runs all of these on every push and pull request, and fails if the committed vectors, schemas or browser page differ from what the generators produce.
 
+**Finding what the suite misses.** `python3 -I paper/eval/mutation.py --check` seeds faults into the Python evaluator and reports any that no vector detects. For each one, `python3 -I tools/mutant_witness.py` searches for the smallest change to an existing vector, signed again with the test keys, on which the faulty and the real evaluator disagree. Vectors made from those witnesses are listed in [`paper/eval/mutant-witnesses.json`](paper/eval/mutant-witnesses.json), each with the result the specification gives and the section it comes from.
+
 **Changing the specification:** open an issue, then an `AMEP-Proposal-N` document in [`proposals/`](proposals/). Every normative change needs at least one positive and one must-reject vector. See [CONTRIBUTING.md](CONTRIBUTING.md), [RESEARCH.md](RESEARCH.md) for open problems, and [CHANGELOG.md](CHANGELOG.md).
 
 ## Cite
