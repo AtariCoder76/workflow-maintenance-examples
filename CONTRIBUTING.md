@@ -27,6 +27,7 @@ python -I verifier/python/amep_verifier.py && git diff --exit-code -- vectors
 python -I verifier/python/amep_verifier.py --check vectors
 node verifier/typescript/amep_verifier.mjs vectors
 python -I tools/permutation_check.py        # every verdict is independent of the order of the packet's arrays
+python -I tools/claim_type_check.py        # every claim member of the wrong form is refused, the same way, by both verifiers
 node verifier/browser/build.mjs && node verifier/browser/test_page.mjs
 python tools/validate_schemas.py
 python -I tools/vector_index.py --check

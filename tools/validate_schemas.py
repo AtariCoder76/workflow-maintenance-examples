@@ -20,6 +20,10 @@ EXPECTED_INVALID = {"must-reject/malformed-timestamp.json",
                     "must-reject/mandate-with-a-negative-depth.json", "must-reject/delegation-with-a-fractional-depth.json",
                     "must-reject/delegation-with-a-depth-given-as-a-string.json",
                     "must-reject/delegation-with-a-depth-given-as-a-boolean.json",
+                    # spec 5.3: a budget, ceiling, actions or purpose of the wrong form
+                    "must-reject/delegation-with-a-budget-given-as-a-string.json", "must-reject/delegation-with-a-fractional-budget.json",
+                    "must-reject/delegation-with-an-unknown-ceiling.json", "must-reject/delegation-with-actions-given-as-a-string.json",
+                    "must-reject/delegation-with-a-purpose-given-as-a-number.json",
                     # v0.3.34: a result digest that is not a digest, an empty scheme list, a fractional retention period
                     "must-reject/results-received--a-result-digest-that-is-not-a-digest.json",
                     "must-reject/payee-binding--a-grant-whose-binding-requirement-is-malformed.json",
