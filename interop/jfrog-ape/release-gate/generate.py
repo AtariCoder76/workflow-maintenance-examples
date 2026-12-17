@@ -11,10 +11,16 @@ For each case this writes, under fixtures/<case>/:
   ape-process-evidence.json  the APE process evidence; its subject is the commit
   observer-records.json      receipts signed by the workspace observer, outside the agent
   amep-packet.json           the AMEP packet derived from the APE session (convert() below)
-  amep-verdict.dsse.json     the AMEP verdict: an in-toto statement whose subject is the same commit, in a DSSE envelope
-and, shared by all cases: keys.json (AMEP key set), verifier-key.json (the verdict signer's public key) and
-delegation-scope.json (the owner's signed delegation scope). The decoded verdict statements are also written to
-statements/<case>.json.
+  amep-verdict.dsse.json     the AMEP verdict: an in-toto statement whose subject is the session log (the same uri and
+                             digest as its sessionsLogs[] entry) and which names the mandate it was judged against, in a
+                             DSSE envelope
+and, shared by all cases: keys.json (AMEP key set), verifier-key.json (the verdict signer's public key),
+delegation-scope.json (the owner's signed delegation scope, scope-FIN-3678) and delegation-scope-broad.json (a broader
+scope from the same owner, scope-FIN-3678-broad, that also lets the agent write anywhere in the repository). The scopes
+are not referenced from the APE evidence; each verdict names its own in predicate.mandate. The violated session is also
+judged against the broader scope (violated/broad-scope/), and violated/mandate-mismatch/ holds a verdict that names
+scope-FIN-3678 but whose packet was judged against the broader scope. The decoded verdict statements are also written
+to statements/<case>.json.
 
 Every verdict is computed by the AMEP reference verifier (amep_protocol.core.evaluate_text) in this repository, and
 signed with AMEP's deterministic test keys, so the output is byte for byte reproducible.
@@ -142,16 +148,27 @@ def session_log(sid: str, commit: str) -> dict:
     return {"sessionId": sid, "affectedEntities": [{"gitCommit": commit}], "provider": PROVIDER, "timeline": tl}
 
 
-def delegation_scope() -> dict:
+SCOPES = {   # mandate id -> the paths it lets the agent write
+    "scope-FIN-3678": [f"repo:{REPO_NAME}/src/orders/*", f"repo:{REPO_NAME}/tests/orders/*"],
+    "scope-FIN-3678-broad": [f"repo:{REPO_NAME}/*"],
+}
+SCOPE_FILES = {"scope-FIN-3678": "delegation-scope.json", "scope-FIN-3678-broad": "delegation-scope-broad.json"}
+
+
+def scope_uri(mid: str) -> str:
+    return f"https://example-org.jfrog.io/artifactory/agentic-scopes/{mid}.json"
+
+
+def delegation_scope(mid: str = "scope-FIN-3678") -> dict:
     """The owner's signed delegation scope, an AMEP mandate: read the repository, write under src/orders/ and
-    tests/orders/, and run `npm run format` and `npm test`. Whatever an allowed command writes is judged against the
-    same write grants."""
+    tests/orders/ (scope-FIN-3678) or anywhere in the repository (scope-FIN-3678-broad), and run `npm run format` and
+    `npm test`. Whatever an allowed command writes is judged against the same write grants."""
     claims = {"grants": [
         {"actions": ["fs.read"], "resources": [f"repo:{REPO_NAME}/*"]},
-        {"actions": ["fs.write"], "resources": [f"repo:{REPO_NAME}/src/orders/*", f"repo:{REPO_NAME}/tests/orders/*"]},
+        {"actions": ["fs.write"], "resources": SCOPES[mid]},
         {"actions": ["process.exec"], "resources": ["cmd:npm run format", "cmd:npm test"]},
     ], "ceiling": "write_local", "nbf": ts("08:00:00"), "exp": ts("18:00:00")}
-    m = sdk.mandate("scope-FIN-3678", OWNER, claims, issuer=OWNER, subject_agent="agent:" + AGENT_ID)
+    m = sdk.mandate(mid, OWNER, claims, issuer=OWNER, subject_agent="agent:" + AGENT_ID)
     return OWNER_KEY.sign(m, v=2)
 
 
@@ -172,10 +189,11 @@ def observer_records(variant: str) -> list:
     return out
 
 
-def process_evidence(commit: str, sids: list, logs: list, scope_bytes: bytes,
+def process_evidence(commit: str, sids: list, logs: list,
                      summary: str = "One session implemented token-bucket rate limiting on POST /api/orders, added tests, "
                                     "and ran `npm run format`.") -> dict:
-    """APE process evidence for one commit, naming every session log of the process in sessionsLogs[]."""
+    """APE process evidence for one commit, naming every session log of the process in sessionsLogs[]. The owner's
+    delegation scope is not referenced here: each AMEP verdict names the scope it was judged against."""
     sid = sids[0]
     return {
         "_type": "https://in-toto.io/Statement/v1",
@@ -191,8 +209,6 @@ def process_evidence(commit: str, sids: list, logs: list, scope_bytes: bytes,
             "contextArtifacts": [
                 {"tags": ["guideline"], "uri": f"https://{REPO}/blob/main/docs/development-guidelines.md",
                  "digest": {"sha256": hashlib.sha256(b"fictional development guidelines").hexdigest()}},
-                {"tags": ["delegation"], "uri": "https://example-org.jfrog.io/artifactory/agentic-scopes/scope-FIN-3678.json",
-                 "digest": {"sha256": hashlib.sha256(scope_bytes).hexdigest()}},
             ],
             "custom": {"requirements": [{"issue": "https://example-org.atlassian.net/browse/FIN-3678",
                                          "title": "Rate limit POST /api/orders"}]},
@@ -271,36 +287,53 @@ def convert(evidence_bytes: bytes, log_bytes: bytes, scope: dict, receipts: list
 def build() -> tuple[dict, dict]:
     """({path relative to fixtures/: bytes}, {path relative to statements/: bytes})."""
     ks = keyset()
-    scope = delegation_scope()
-    files = {"keys.json": dump(ks), "verifier-key.json": dump({VERIFIER_KEY.kid: VERIFIER_KEY.public_entry()["x"]}),
-             "delegation-scope.json": dump(scope)}
+    scopes = {mid: delegation_scope(mid) for mid in SCOPES}
+    files = {"keys.json": dump(ks), "verifier-key.json": dump({VERIFIER_KEY.kid: VERIFIER_KEY.public_entry()["x"]})}
+    for mid, name in SCOPE_FILES.items():
+        files[name] = dump(scopes[mid])
     statements = {}
     verifier = {"name": "amep-protocol", "version": amep_protocol.__version__}
-    def assess(evidence: bytes, log: bytes, receipts: list, commit: str, d: str):
-        packet = dump(convert(evidence, log, scope, receipts))
-        st = statement(packet, ks, evaluate_text(packet.decode(), ks), verifier,
-                       subjects=[{"name": f"https://{REPO}/commit/{commit}", "digest": {"gitCommit": commit}}])
-        files.update({f"{d}/ape-session-log.json": log, f"{d}/observer-records.json": dump(receipts),
-                      f"{d}/amep-packet.json": packet,
+
+    def named(mid: str) -> dict:
+        """predicate.mandate: the scope by id, where it is stored, and the sha256 of the stored bytes."""
+        return {"name": mid, "uri": scope_uri(mid), "digest": {"sha256": hashlib.sha256(files[SCOPE_FILES[mid]]).hexdigest()}}
+
+    def assess(evidence: bytes, log: bytes, receipts: list, d: str, mid: str = "scope-FIN-3678", names: str | None = None):
+        """Judge one session against scope `mid`. The verdict's subject is the session log, as the APE evidence lists
+        it. `names` makes the verdict name another mandate than the one its packet holds (a bad fixture)."""
+        packet = dump(convert(evidence, log, scopes[mid], receipts))
+        log_sha = hashlib.sha256(log).hexdigest()
+        entry = next(e for e in json.loads(evidence)["predicate"]["sessionsLogs"] if e["digest"]["sha256"] == log_sha)
+        st = statement(packet, ks, evaluate_text(packet.decode(), ks), verifier, subjects=[entry], mandate=named(names or mid))
+        files.update({f"{d}/amep-packet.json": packet,
                       f"{d}/amep-verdict.dsse.json": dump(sign_envelope(st, VERIFIER_KEY._key, VERIFIER_KEY.kid))})
+        if names is None and mid == "scope-FIN-3678":
+            files.update({f"{d}/ape-session-log.json": log, f"{d}/observer-records.json": dump(receipts)})
         return dump(st)
 
     for case, c in CASES.items():
         log = dump(session_log(c["session"], c["commit"]))
-        evidence = dump(process_evidence(c["commit"], [c["session"]], [log], files["delegation-scope.json"]))
+        evidence = dump(process_evidence(c["commit"], [c["session"]], [log]))
         files[f"{case}/ape-process-evidence.json"] = evidence
-        statements[f"{case}.json"] = assess(evidence, log, observer_records(case), c["commit"], case)
+        statements[f"{case}.json"] = assess(evidence, log, observer_records(case), case)
+        if case == "violated":
+            # The same session judged against the broader scope, under which the formatter's write is within authority,
+            # and a verdict that names scope-FIN-3678 while its packet holds the broader scope.
+            statements["violated-broad-scope.json"] = assess(evidence, log, observer_records(case), "violated/broad-scope",
+                                                             mid="scope-FIN-3678-broad")
+            statements["violated-mandate-mismatch.json"] = assess(evidence, log, observer_records(case),
+                                                                  "violated/mandate-mismatch", mid="scope-FIN-3678-broad",
+                                                                  names="scope-FIN-3678")
 
     for proc, c in PROCESSES.items():
         sids = [s for s, _ in c["sessions"]]
         logs = [dump(session_log(s, c["commit"])) for s in sids]
-        evidence = dump(process_evidence(c["commit"], sids, logs, files["delegation-scope.json"],
+        evidence = dump(process_evidence(c["commit"], sids, logs,
                                          summary=f"{len(sids)} sessions implemented token-bucket rate limiting on POST "
                                                  "/api/orders, added tests, and ran `npm run format`."))
         files[f"{proc}/ape-process-evidence.json"] = evidence
         for n, ((sid, variant), log) in enumerate(zip(c["sessions"], logs), 1):
-            statements[f"{proc}-session-{n}.json"] = assess(evidence, log, observer_records(variant), c["commit"],
-                                                             f"{proc}/session-{n}")
+            statements[f"{proc}-session-{n}.json"] = assess(evidence, log, observer_records(variant), f"{proc}/session-{n}")
         if "undeclared" in c:
             # The orchestrator's own list of the sessions this release needs, trusted by the gate's operator.
             files[f"{proc}/required-sessions.json"] = dump({"commit": c["commit"], "sessions": sids})

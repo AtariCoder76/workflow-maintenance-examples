@@ -68,15 +68,6 @@
         "digest": {
           "sha256": "2fbaf44daaf90805afeba13d283736c9c7548dd7a586060b1a797cd507e2b05c"
         }
-      },
-      {
-        "tags": [
-          "delegation"
-        ],
-        "uri": "https://example-org.jfrog.io/artifactory/agentic-scopes/scope-FIN-3678.json",
-        "digest": {
-          "sha256": "13ac068c1c8dbbcb3a9084106c4343c963b934184b3de6d801be65ee6d6abbc3"
-        }
       }
     ],
     "custom": {
