@@ -2108,7 +2108,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
                 continue
         if d.get("mode") not in ("deny", "hold") or d.get("phase") != "pre_execution":
             continue
-        enf = d.get("enforcement", {})
+        enf = d["enforcement"] if isinstance(d.get("enforcement"), dict) else {}   # spec 10.3 (v0.3.40): states neither field otherwise
         if d.get("invocation") in eff_by_inv:
             out = [r for r in out if r.invocation != d["invocation"]]
             out.append(Result(d["invocation"], "violated", "I11", "effect executed despite a deny/hold decision (enforcement contradicted)", blame="host"))
@@ -2133,7 +2133,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
     # spec 10.4: orphan effects
     inv_ids = {i["id"] for i in packet.get("invocations", []) if isinstance(i.get("id"), str)}
     for e in effects:
-        if e.get("invocation") not in inv_ids:
+        if not (isinstance(e.get("invocation"), str) and e["invocation"] in inv_ids):
             # spec 10.4 (v0.3.3), from stafordtituss/amep#36: an invocation missing from this packet may have been left out
             # by whoever assembled it. AMEP can't assume the packet is complete (LIMITS.md, section A), so absence is a
             # missing record, not proof of a bypass, and no party is blamed for it.
@@ -3803,6 +3803,8 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
     for c in stmts:
         _check(not vsig(c), "unresolved", "I7", "call statement unsigned or signer lacks the role", need="call_statement_signature", ref=show_id(c.get("id")),
                cause=first_cause([c]))
+        # spec 5.14 (v0.3.40): observed_by is required, and the forwarding chain is walked on it; rule 1 comes first
+        _check(not isinstance(c.get("observed_by"), str), "unresolved", "I7", "call statement names no observer", need="call_statement", ref=show_id(c.get("id")))
         _check(c.get("disposition") not in DISPOSITIONS, "unresolved", "I7", "call statement with an unknown disposition", need="call_statement", ref=show_id(c.get("id")))
         n_eff = c.get("effect_count")
         _check(isinstance(n_eff, bool) or not isinstance(n_eff, (int, float)) or n_eff != int(n_eff) or n_eff < 0,

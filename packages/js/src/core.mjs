@@ -2064,10 +2064,11 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
     }
     // grants are an AMEP 0.3 member. Ignored, as v0.2 ignores unknown members, they could widen authority the
     // producer meant to narrow, so an unversioned packet that uses them is malformed instead.
-    if (!v03) for (const x of nodes)
+    // node by node, as the Python verifier does, so both name the same node first (v0.3.40)
+    if (!v03) for (const x of nodes) {
       check("grants" in x.claims, "unresolved", "I7", `${x.id}: grants require amep_version 0.3`, { need: "well_formed_evidence", ref: x.id });
-    if (!v03) for (const x of nodes)
       check("audiences" in x.claims, "unresolved", "I7", `${x.id}: audiences require amep_version 0.3`, { need: "well_formed_evidence", ref: x.id });
+    }
     // actor_proof (spec 5.8.4) is an AMEP 0.3 member: ignored, a signature that does not verify would pass unseen.
     if (!v03) check("actor_proof" in inv, "unresolved", "I7", `${id}: actor_proof requires amep_version 0.3`, { need: "well_formed_evidence", ref: id });
     if (inv.declared && typeof inv.declared === "object" && "scope" in inv.declared) {
@@ -2585,6 +2586,8 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
     const stmts = (pk.call_statements || []).filter(c => c && typeof c === "object" && c.invocation === id);
     for (const c of stmts) {
       check(!verify(c), "unresolved", "I7", "call statement unsigned or signer lacks the role", { need: "call_statement_signature", ref: showId(c.id), cause: firstCause([c]) });
+      // spec 5.14 (v0.3.40): observed_by is required, and the forwarding chain is walked on it; rule 1 comes first
+      check(typeof c.observed_by !== "string", "unresolved", "I7", "call statement names no observer", { need: "call_statement", ref: showId(c.id) });
       check(!DISPOSITIONS.includes(c.disposition), "unresolved", "I7", "call statement with an unknown disposition", { need: "call_statement", ref: showId(c.id) });
       check(!Number.isInteger(c.effect_count) || c.effect_count < 0, "unresolved", "I7", "call statement effect_count must be a non-negative integer", { need: "call_statement", ref: showId(c.id) });
       check(c.disposition === "not_executed" && c.effect_count !== 0, "unresolved", "I7", "call statement says not executed but counts effects", { need: "call_statement", ref: showId(c.id) });
@@ -3132,7 +3135,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       }
     }
     if (!["deny", "hold"].includes(d.mode) || d.phase !== "pre_execution") continue;
-    const en = d.enforcement || {};
+    const en = isRecord(d.enforcement) ? d.enforcement : {};   // spec 10.3 (v0.3.40): states neither field otherwise
     if (effInv.has(d.invocation)) { out = out.filter(r => r.id !== d.invocation); out.push(result(d.invocation, "violated", "I11", "effect despite deny", "host")); }
     else if (en.fail_mode === "closed" || en.applied === "confirmed") {
       // both fields are declared by the host that signed the deny, so they never settle "nothing executed": only a
