@@ -49,6 +49,134 @@ class Signer:
         return {**body, "proof": {"kid": self.kid, "alg": "Ed25519", "sig": self.key.sign(canon(body, strict=False)).hex()}}
 
 
+# ---------------- patching a packet and signing it again ----------------
+# Used for vectors derived from another vector by a small change (paper/eval/mutant-witnesses.json), by
+# tools/mutant_witness.py and by tools/diff_fuzz.py. Only records whose signature verified before the change are signed
+# again, with the same test key and proof version, so a record that was deliberately unsigned or forged stays so.
+# Digests that cite a changed record (invocation_digest, approval effect_digest, ...) are rewritten to the new digest.
+_SIGNERS: dict = {}
+WITNESSES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "paper", "eval", "mutant-witnesses.json")
+
+
+def _signer(kid: str) -> Signer:
+    if kid not in _SIGNERS:
+        _SIGNERS[kid] = Signer(kid)
+    return _SIGNERS[kid]
+
+
+def _sign_input(o: dict, proof: dict) -> bytes:
+    body = {k: v for k, v in o.items() if k not in ("proof", "proofs")}
+    if proof.get("v") == 2 and not isinstance(proof.get("v"), bool):
+        return signing_input({**body, "proof": proof})
+    return canon(body, strict=False)
+
+
+def _sig_valid(o: dict, keys: dict) -> bool:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    proofs = [o["proof"]] if isinstance(o.get("proof"), dict) else o.get("proofs") if isinstance(o.get("proofs"), list) else []
+    if not proofs:
+        return False
+    try:
+        for pr in proofs:
+            k = keys.get(pr.get("kid")) if isinstance(pr, dict) else None
+            if not isinstance(k, dict) or not isinstance(k.get("x"), str) or Signer(pr["kid"]).public()["x"] != k["x"]:
+                return False
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(k["x"])).verify(bytes.fromhex(pr["sig"]), _sign_input(o, pr))
+        return True
+    except Exception:
+        return False
+
+
+def _resign(o: dict) -> None:
+    proofs = [o["proof"]] if isinstance(o.get("proof"), dict) else o["proofs"]
+    for pr in proofs:
+        pr["sig"] = _signer(pr["kid"]).key.sign(_sign_input(o, {k: v for k, v in pr.items() if k != "sig"})).hex()
+
+
+def _postorder(x):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k not in ("proof", "proofs"):
+                yield from _postorder(v)
+        yield x
+    elif isinstance(x, list):
+        for v in x:
+            yield from _postorder(v)
+
+
+def _replace_str(x, old: str, new: str):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k in ("proof", "proofs"):
+                continue
+            if v == old:
+                x[k] = new
+            else:
+                _replace_str(v, old, new)
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            if v == old:
+                x[i] = new
+            else:
+                _replace_str(v, old, new)
+
+
+def get_path(x, path):
+    for p in path:
+        x = x[p]
+    return x
+
+
+def patch_packet(packet: dict, ops: list, keys: dict) -> dict:
+    """Returns a copy of packet with ops applied, then signed again. ops: ["del", path], ["set", path, value],
+    ["sign_as", path, kid] (sign the record at path with another test key, a role swap)."""
+    from amep_protocol.core import capped_digest
+    p = json.loads(json.dumps(packet))
+    objs = list(_postorder(p))
+    signed = {id(o) for o in objs if _sig_valid(o, keys)}
+    tracked = []   # (kind, object, digest it is cited by)
+    for o in objs:
+        if id(o) in signed:
+            tracked.append(("digest", o, digest(o)))
+        if isinstance(o.get("executed"), dict):
+            for fn in (approval_digest, capped_digest):
+                try:
+                    tracked.append((fn, o, fn(o["executed"])))
+                except Exception:
+                    pass
+    for op in ops:
+        *head, last = op[1]
+        parent = get_path(p, head)
+        if op[0] == "del":
+            del parent[last]
+        elif op[0] == "set":
+            parent[last] = json.loads(json.dumps(op[2]))
+        elif op[0] == "sign_as":
+            o = parent[last]
+            pr = o["proof"]
+            o["proof"] = {**{k: v for k, v in pr.items() if k != "sig"}, "kid": op[2], "sig": ""}
+            signed.add(id(o))
+        else:
+            raise ValueError(f"unknown op {op[0]}")
+    for _ in range(8):
+        for o in _postorder(p):
+            if id(o) in signed and (isinstance(o.get("proof"), dict) or isinstance(o.get("proofs"), list)):
+                _resign(o)
+        changed = False
+        for n, (kind, o, old) in enumerate(tracked):
+            try:
+                new = digest(o) if kind == "digest" else kind(o["executed"])
+            except Exception:
+                continue
+            if new != old:
+                _replace_str(p, old, new)
+                tracked[n] = (kind, o, new)
+                changed = True
+        if not changed:
+            break
+    return p
+
+
 
 # ---------------- vector suite ----------------
 T0 = 1767225600  # 2026-01-01T00:00:00Z, base for the RFC 3339 vectors
@@ -3727,6 +3855,150 @@ def vectors():
         rc(p, hops=RC_REDACT, rewrite=STAND, disposition="outcome_unknown",
            stmts=[(RCR, {"id": "c-1", "kind": "call_statement", "invocation": "i-1", "observed_by": "router:mcp", "disposition": "outcome_unknown",
                          "effect_count": 0, "t": 12, "args_digest": RC_R})]), facts=gap("receipt", "i-1"))
+
+    # Mutant witnesses (paper/eval/mutant-witnesses.json): an existing vector with one small change, signed again, that kills
+    # a mutant of the core no other vector detects (tools/mutant_witness.py). The expected results there were written
+    # from the specification and committed before these packets were generated.
+    generated = {n: (p, st) for n, _, p, st in V}
+    for w in json.load(open(WITNESSES, encoding="utf-8"))["vectors"]:
+        p, st = generated[w["from"]]
+        V.append((w["name"], (w["expect"]["outcome"], w["expect"]["invariant"]), patch_packet(p, w["ops"], keys),
+                  json.loads(json.dumps(st)) if st is not None else None))
+        if "blame" in w["expect"]:
+            BLAME[w["name"]] = w["expect"]["blame"]
+
+    # Fuzz witnesses (v0.3.40): disagreements between the two reference verifiers found by tools/diff_fuzz.py (seed 1, and
+    # seed 2 with --well-typed), each an existing vector with the fuzzer's minimal change (patch_packet signs again every
+    # record that verified before). The expected result is written from the specification section named with it, not from
+    # either verifier's output, and was committed before either verifier changed. Each entry: name, the vector it comes
+    # from, the change, the expected outcome and invariant, the gaps it pins (or None), and where the fuzzer found it.
+    wfe = lambda ref: [{"need": "well_formed_evidence", "ref": ref}]   # noqa: E731
+    wfp = [{"need": "well_formed_packet", "ref": "-"}]
+    fuzz = [
+        # 5.8: declared is { action, resource, effect }, each required. 10.2: an object needed by a step that is missing a
+        # required member makes the result unresolved (I7); P4: never preserved. 10.5.1: ref the object, the invocation.
+        ("fuzz witness: an invocation whose declared effect is missing", "grant listed in its retired key's retirement manifest",
+         [["del", ["invocations", 0, "declared", "effect"]]], ("unresolved", "I7"), wfe("i-1"),
+         "seed 1 case 516: JavaScript preserved, Python unresolved I7"),
+        # 5.9: an executed body's effect is one of the six classes of 5.1.3, and required. Malformed: unresolved (I7), ref the receipt.
+        ("fuzz witness: a receipt whose executed effect class is outside the vocabulary", "results received: the host received the result its server signed",
+         [["set", ["effects", 0, "executed", "effect"], "loud"]], ("unresolved", "I7"), wfe("e-1"),
+         "seed 2 (well-typed) case 21: JavaScript preserved, Python unresolved I7"),
+        # 10.2: steps 11 to 14 take each receipt before step 15 checks the approval against the bodies, and the first outcome
+        # that applies is recorded, so the malformed receipt decides before any I8 finding.
+        ("fuzz witness: a receipt with no executed effect class, under an approval listing one body twice", "operation approval listing one body twice, executed twice",
+         [["del", ["effects", 1, "executed", "effect"]]], ("unresolved", "I7"), wfe("e-1-2"),
+         "seed 1 case 83: JavaScript violated I8, Python unresolved I7"),
+        ("fuzz witness: a receipt whose executed effect class is outside the vocabulary, on an approval used in an earlier packet", "approval reused across packets",
+         [["set", ["effects", 0, "executed", "effect"], "loud"]], ("unresolved", "I7"), wfe("e-1"),
+         "seed 2 (well-typed) case 16: JavaScript violated I8, Python unresolved I7"),
+        # 5.9: executed is an executed-effect body, an object
+        ("fuzz witness: a receipt whose executed body is a string", "valid preserved flow",
+         [["set", ["effects", 0, "executed"], "x"]], ("unresolved", "I7"), wfe("e-1"),
+         "while reducing seed 1's exceptions: Python raised reading the receipt's lineage"),
+
+
+
+        # 5.3: a claim set carries ceiling (v0.3.40). Step 5 (attenuation) needs the chain's claims and comes before step 6
+        # (liveness).
+        ("fuzz witness: a delegation with no ceiling, under a revocation whose order is not established", "one operator declares a tight skew, the other none",
+         [["del", ["delegations", 0, "claims", "ceiling"]]], ("unresolved", "I7"), wfe("d-1"),
+         "seed 1 case 2249: JavaScript unresolved I6 (ordering), Python unresolved I7"),
+        ("fuzz witness: a delegation whose claims are a string", "valid preserved flow",
+         [["set", ["delegations", 0, "claims"], "write_local"]], ("unresolved", "I7"), wfe("d-1"),
+         "while reducing seed 1's claim-set cases"),
+        # 5.2: every packet member is an array of records, except pinned_adapters, a map. Otherwise the packet is malformed:
+        # every invocation is unresolved (I7), need well_formed_packet. An exception is no result at all (10.5).
+        ("fuzz witness: a packet whose effects member is a number", "valid preserved flow",
+         [["set", ["effects"], 1.5]], ("unresolved", "I7"), wfp, "seed 1 case 701: both verifiers raised"),
+        ("fuzz witness: a packet whose effects member is a string", "the payee's figure alone shows no overpayment either",
+         [["set", ["effects"], "m-1"]], ("unresolved", "I7"), wfp, "seed 1 case 93: both verifiers raised"),
+        ("fuzz witness: a packet whose checkpoints member is a string",
+         "approval withdrawal: logged, the call's checkpoint further behind the effect's than the approval allows",
+         [["set", ["checkpoints"], "webauthn"]], ("unresolved", "I7"), wfp,
+         "seed 1 case 3518: JavaScript raised, Python unresolved I7 (revocation_inclusion)"),
+        ("fuzz witness: a packet whose invocation is a string, not an object", "limits differing only in actions keep separate totals",
+         [["set", ["invocations", 0], "bank_api"]], ("unresolved", "I7"), wfp,
+         "seed 1 case 2: Python raised, JavaScript unresolved I7 and I11 for the orphaned receipt"),
+        # 10.3: a deny is reconciled with the effects and the result of the invocation it names; one that names none is
+        # reconciled with nothing. The order against the revocation is still not established, an authority finding decided
+        # at the call whether or not a gate stopped it (5.13.3 rule 1).
+        ("fuzz witness: a pre-execution deny that names no invocation",
+         "refused call whose order against a revocation is not established, the tool's operator confirms nothing executed",
+         [["del", ["decisions", 0, "invocation"]]], ("unresolved", "I6"), None, "seed 1 case 6098: Python raised, JavaScript unresolved I6"),
+        # 5.1.1: an id is a string. A record whose id is not one is found by no reference, so no interpretation exists for the
+        # invocation's interpretation_ref (step 3).
+        ("fuzz witness: an interpretation whose id is a list", "limited payment whose receipt records no amount",
+         [["set", ["interpretations", 0, "id"], []]], ("unresolved", "I3"), [{"need": "interpretation", "ref": "a-1"}],
+         "seed 1 case 302: Python raised, JavaScript unresolved I3"),
+        # 5.8: id is required. The invocation is needed by every step, the quarantine check before step 1 included. With no
+        # id, the result and the gap name it "?".
+        ("fuzz witness: an invocation with no id", "influence confirmed only by the host's flag",
+         [["del", ["invocations", 0, "id"]]], ("unresolved", "I7"), wfe("?"),
+         "seed 1 case 5794: JavaScript unresolved I4 with gap ref \"undefined\", Python unresolved I7"),
+        # Found by the rerun after the first fixes (seed 1).
+        # 5.12.4 rule 2: an ended standing is a revocation of the mandate at ended_at, "with the same windows" (5.12.1). Ended at
+        # 7, the call at 10 and its effect at 11 fall inside a 10-second window: preserved, within_window naming m-1.
+        ("fuzz witness: a call inside the mandate's propagation window after the root grantor's standing ended",
+         "the root grantor's standing ended before the call",
+         [["set", ["mandates", 0, "revocation"], {"window": 10}]], ("preserved", "-", {"ref": "m-1", "revoked_at": 7, "window": 10}), None,
+         "seed 1 case 10304: JavaScript preserved, Python unresolved I7 from a missing member"),
+        # 10.3: a fail-closed deny replaces an unresolved result with I10 only for a call declared write_shared or above;
+        # a declared that is a number declares nothing, and the malformed invocation stays unresolved (I7).
+        ("fuzz witness: a deny on a fail-closed host, for an invocation whose declared is a number", "deny honoured on fail-closed host (no effect)",
+         [["set", ["invocations", 0, "declared"], -1]], ("unresolved", "I7"), wfe("i-1"),
+         "seed 1 case 13827: JavaScript unresolved I10, Python raised"),
+        # 5.8 and 5.1.1: an invocation whose id is not a string is malformed, ref "?"; its receipt then names no invocation in
+        # the packet (10.4), a later result.
+        ("fuzz witness: an invocation whose id is a list", "declared scope in an unversioned packet",
+         [["set", ["invocations", 0, "id"], []]], ("unresolved", "I7"), wfe("?"),
+         "seed 2 (well-typed) case 3107: Python raised, JavaScript unresolved I7"),
+        # 5.7 (v0.3.19): without an approved interpretation, only what an independent observer recorded is established. A
+        # receipt that is malformed (no action) establishes nothing, so the call is unresolved (I3).
+        ("fuzz witness: an independent receipt with no executed action, on a call mapped from a provider hint",
+         "a write outside the grant, independently observed, on a call mapped from a provider hint",
+         [["del", ["effects", 0, "executed", "action"]]], ("unresolved", "I3"), [{"need": "interpretation", "ref": "a-1"}],
+         "seed 1 case 8225 (with two more changes): JavaScript violated I2, Python unresolved I3"),
+        # 5.9: released is an array of data flows. Malformed receipt, unresolved (I7), ref the receipt.
+        ("fuzz witness: a receipt whose released data flows are an object", "time bounds: the registration governs, and the effect came before it",
+         [["set", ["effects", 0, "executed", "released"], {}]], ("unresolved", "I7"), wfe("e-1"),
+         "seed 1 case 57609: Python preserved, JavaScript unresolved I7"),
+        # 10.7.1: a Verifier counts only well-formed records of the stream. A record whose spent is null isn't one, so it is
+        # neither a fork nor the head's successor, and the packet starts below the held head: stale.
+        ("fuzz witness: a carried-state record whose spent is null, at the height of the held head",
+         "carried state: the head this verifier holds, and a different record at its height",
+         [["set", ["states", 1, "state", "spent"], None]], ("unresolved", "I7"),
+         [{"need": "consistent_state", "ref": "stream:assistant-1", "cause": "stale"}],
+         "seed 1 case 318: JavaScript counted the record and gave a packet-level violated I7 (fork), Python unresolved I7 (stale)"),
+        # Found by the final runs (seed 1).
+        # 5.14: observed_by is required. A statement missing a required member is malformed (rule 1, 10.2): unresolved (I7),
+        # need call_statement, before the forwarding chain is walked on it (10.2 step 9a, after rule 2).
+        ("fuzz witness: a call statement whose observer is an object, on a rewrite chain", "rewrite chain: a guardrail redacts with no standing under the grant",
+         [["set", ["call_statements", 0, "observed_by"], {}]], ("unresolved", "I7"), [{"need": "call_statement", "ref": "c-1"}],
+         "seed 1 case 843: JavaScript violated I2 (forwarder), Python unresolved I7 from a raised error"),
+        # 10.3: a fail-closed deny changes only an unresolved result, and only through fail_mode or applied; an enforcement
+        # that is not an object states neither. The call is preserved on the independent not_executed statement (5.14 rule 5).
+        ("fuzz witness: a fail-closed deny whose enforcement is a string, the call reported not executed by an independent observer",
+         "high-impact deny on a fail-closed host, reported not executed by an independent observer",
+         [["set", ["decisions", 0, "enforcement"], "d-1"]], ("preserved", "-"), None,
+         "seed 1 case 6260: Python raised, JavaScript preserved"),
+        # 10.4: a receipt whose invocation is not a string names no invocation in the packet: an orphan, gap ref "-". The
+        # call itself is decided as before (no root mandate).
+        ("fuzz witness: a receipt whose invocation is an object", "identity-only authorization (no mandate)",
+         [["set", ["effects", 0, "invocation"], {}]], ("unresolved", "I7"), [{"need": "root_mandate", "ref": "d-1"}],
+         "seed 1 case 1765: Python raised, JavaScript unresolved I7"),
+        # 5.3: grants and audiences are AMEP 0.3 members, malformed in an unversioned packet. Both verifiers check a chain's
+        # nodes root first, every member of one node before the next, so the root mandate is named.
+        ("fuzz witness: grants on the delegation and audiences on the mandate, in an unversioned packet", "audiences in an unversioned packet",
+         [["set", ["delegations", 0, "claims", "grants"], [{"actions": ["fs.read"], "resources": ["repo:app/docs/*"]}]]],
+         ("unresolved", "I7"), wfe("m-1"),
+         "seed 1 case 27525: Python named m-1, JavaScript d-1"),
+    ]
+    for name, src, ops, expect, gaps, _found in fuzz:
+        p, st = generated[src]
+        V.append((name, expect, patch_packet(p, ops, keys), json.loads(json.dumps(st)) if st is not None else None))
+        if gaps is not None:
+            FACTS[name] = {"gaps": gaps}
     return keys, V
 
 
@@ -3912,11 +4184,17 @@ if __name__ == "__main__":
             doc["packet"] = packet
         if state is not None:
             doc["state"] = json.loads(json.dumps(state))   # stored before evaluation mutates it
-        r = verdict(evaluate_text(packet["__text__"], keys, state=state) if "__text__" in packet
-                    else evaluate(packet, keys, state=state))
+        try:   # an exception is no result (spec 10.5): the vector fails, and the rest are still written
+            r = verdict(evaluate_text(packet["__text__"], keys, state=state) if "__text__" in packet
+                        else evaluate(packet, keys, state=state))
+        except Exception as e:
+            r = e
         slug = "".join(ch if ch.isalnum() else "-" for ch in name.lower()).strip("-")
         folder = "positive" if exp_out == "preserved" else "must-reject"
         json.dump(doc, open(f"{out_dir}/{folder}/{slug}.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+        if isinstance(r, Exception):
+            print(f"FAIL  {name:45} -> raised {type(r).__name__}: {r}")
+            continue
         ok = (r.outcome, r.invariant) == (exp_out, exp_inv) and (len(expect) < 3 or r.within_window == expect[2]) and facts_ok(r, FACTS.get(name, {})) \
             and (name not in BLAME or r.blame == BLAME[name])
         passed += ok
