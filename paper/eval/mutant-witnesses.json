@@ -127,6 +127,24 @@
    "ops": [["sign_as", ["revocations", 0], "issuer-1"], ["set", ["revocations", 0, "t"], 5], ["set", ["beacons", 0, "t"], 6]],
    "expect": {"outcome": "violated", "invariant": "I6", "blame": "agent"},
    "spec": "5.12.8 (R's interval): the revocation takes effect at its own time t, give or take its key's skew (0 here); a fresh instrument raises its not-before; only where its instruments show it was made after its stated time does that time stop bounding it from above. A not-before of exactly t doesn't show that, so not after(R) = 5. The call's not-before is its time 10 less its key's 1 s skew = 9 > 5 + 0 (no window): violated (I6), blamed on the agent (10.5.1)."
+  },
+  {
+   "name": "mandate with an empty audiences list",
+   "from": "effect sent to the audience the claims name",
+   "change": "the mandate's claims.audiences is the empty array; the delegation keeps [\"tool:reports-api\"]",
+   "mutant": {"op": "CHECK", "line": 3272, "label": "I7", "src": "_check(not (isinstance(au, list) and au and all(isinstance(p, str) and p for p in au)), \"unresolved\", \"I7\","},
+   "ops": [["set", ["mandates", 0, "claims", "audiences"], []]],
+   "expect": {"outcome": "unresolved", "invariant": "I7", "gaps": [{"need": "well_formed_evidence", "ref": "m-1"}]},
+   "spec": "5.3: audiences is a non-empty array of audience patterns (the claims table; schemas/v0.2/common.json minItems 1, the CDDL [+ tstr]). (v0.3.39) A claim member not of the form the table gives is malformed: unresolved (I7), need well_formed_evidence, ref the node that carries it, and the form of every member is checked before any rule reads its value. So the empty list is not read as an intersection that admits no service, and the delegation's audiences are not compared with it (which would give violated, I1)."
+  },
+  {
+   "name": "delegation with an empty audiences list",
+   "from": "effect sent to the audience the claims name",
+   "change": "the delegation's claims.audiences is the empty array; the mandate keeps [\"tool:reports-api\"]",
+   "mutant": {"op": "CHECK", "line": 3272, "label": "I7", "src": "_check(not (isinstance(au, list) and au and all(isinstance(p, str) and p for p in au)), \"unresolved\", \"I7\","},
+   "ops": [["set", ["delegations", 0, "claims", "audiences"], []]],
+   "expect": {"outcome": "unresolved", "invariant": "I7", "gaps": [{"need": "well_formed_evidence", "ref": "d-1"}]},
+   "spec": "5.3, as for the mandate: an empty audiences is malformed (unresolved, I7, need well_formed_evidence, ref d-1), checked before any rule reads it. It is not a subset of the parent's that leaves an effective intersection admitting no service, against which the receipt's audience would match nothing (violated, I2)."
   }
  ],
  "equivalent": [

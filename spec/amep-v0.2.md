@@ -295,7 +295,7 @@ A claim set states what may be done. It appears in mandates, delegations and int
 | `depth` | unsigned integer | no | Remaining delegation depth (Section 7.2). |
 | `budget` | unsigned integer | no | Risk budget in points (Section 9). |
 | `limits` | array of limits | no | Caps on quantities, such as money moved or records read, per call and per period (Section 7.6). *(v0.3)* |
-| `audiences` | array of audience patterns | no | *(v0.3.2)* The services at which the authority may be exercised, such as `tool:reports-api`. Absent means any. |
+| `audiences` | non-empty array of audience patterns | no | *(v0.3.2)* The services at which the authority may be exercised, such as `tool:reports-api`. Absent means any. *(v0.3.41)* An empty array is malformed (`unresolved`, I7), not a list that admits no service. |
 
 ³ A claim set carries either `actions` and `resources`, or `grants`. In an AMEP 0.3 packet, `grants` beside `actions` or `resources`, an empty `grants`, or a grant that is not exactly `{actions, resources}` with non-empty lists, is malformed: `unresolved` (I7). In an unversioned packet `grants` is also malformed (`unresolved`, I7). It is an AMEP 0.3 member, and ignoring it, as v0.2 ignores unknown members, could widen authority the producer meant to narrow.
 
