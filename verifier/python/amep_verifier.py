@@ -3970,6 +3970,29 @@ def vectors():
          [["set", ["states", 1, "state", "spent"], None]], ("unresolved", "I7"),
          [{"need": "consistent_state", "ref": "stream:assistant-1", "cause": "stale"}],
          "seed 1 case 318: JavaScript counted the record and gave a packet-level violated I7 (fork), Python unresolved I7 (stale)"),
+        # Found by the final runs (seed 1).
+        # 5.14: observed_by is required. A statement missing a required member is malformed (rule 1, 10.2): unresolved (I7),
+        # need call_statement, before the forwarding chain is walked on it (10.2 step 9a, after rule 2).
+        ("fuzz witness: a call statement whose observer is an object, on a rewrite chain", "rewrite chain: a guardrail redacts with no standing under the grant",
+         [["set", ["call_statements", 0, "observed_by"], {}]], ("unresolved", "I7"), [{"need": "call_statement", "ref": "c-1"}],
+         "seed 1 case 843: JavaScript violated I2 (forwarder), Python unresolved I7 from a raised error"),
+        # 10.3: a fail-closed deny changes only an unresolved result, and only through fail_mode or applied; an enforcement
+        # that is not an object states neither. The call is preserved on the independent not_executed statement (5.14 rule 5).
+        ("fuzz witness: a fail-closed deny whose enforcement is a string, the call reported not executed by an independent observer",
+         "high-impact deny on a fail-closed host, reported not executed by an independent observer",
+         [["set", ["decisions", 0, "enforcement"], "d-1"]], ("preserved", "-"), None,
+         "seed 1 case 6260: Python raised, JavaScript preserved"),
+        # 10.4: a receipt whose invocation is not a string names no invocation in the packet: an orphan, gap ref "-". The
+        # call itself is decided as before (no root mandate).
+        ("fuzz witness: a receipt whose invocation is an object", "identity-only authorization (no mandate)",
+         [["set", ["effects", 0, "invocation"], {}]], ("unresolved", "I7"), [{"need": "root_mandate", "ref": "d-1"}],
+         "seed 1 case 1765: Python raised, JavaScript unresolved I7"),
+        # 5.3: grants and audiences are AMEP 0.3 members, malformed in an unversioned packet. Both verifiers check a chain's
+        # nodes root first, every member of one node before the next, so the root mandate is named.
+        ("fuzz witness: grants on the delegation and audiences on the mandate, in an unversioned packet", "audiences in an unversioned packet",
+         [["set", ["delegations", 0, "claims", "grants"], [{"actions": ["fs.read"], "resources": ["repo:app/docs/*"]}]]],
+         ("unresolved", "I7"), wfe("m-1"),
+         "seed 1 case 27525: Python named m-1, JavaScript d-1"),
     ]
     for name, src, ops, expect, gaps, _found in fuzz:
         p, st = generated[src]
