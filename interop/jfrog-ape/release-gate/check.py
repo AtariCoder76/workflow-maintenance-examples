@@ -7,9 +7,10 @@ checkout. The checks:
   1. the Python reference verifier is the version in expected.json, the one the committed verdicts name;
   2. generate.py is deterministic: two runs are byte-identical, and both equal the committed fixtures and examples;
   3. both AMEP reference verifiers (Python and JavaScript CLIs) give each packet the verdict in expected.json;
-  4. gate.py gives each case the decision and exit code in expected.json, including the wrong-subject case and the
-     multi-session cases: every session the process declares (and every session the orchestrator requires) must be
-     assessed exactly once, or the gate refuses.
+  4. gate.py gives each case the decision and exit code in expected.json, including the wrong-subject case, the
+     multi-session cases (every session the process declares, and every session the orchestrator requires, must have
+     exactly one verdict under an accepted mandate, or the gate refuses) and the mandate cases (a verdict under a
+     mandate the receiver doesn't accept is set aside; one whose packet holds another mandate is refused).
 Needs Python 3.10+ with `cryptography`, Node.js and git.
 """
 from __future__ import annotations
@@ -92,6 +93,8 @@ def main() -> int:
         cmd = [py, os.path.join(HERE, "gate.py"),
                "--ape-evidence", os.path.join(FX, case["ape"], "ape-process-evidence.json"),
                "--verifier-keys", os.path.join(FX, "verifier-key.json"), "--keys", keys]
+        for m in case.get("mandates", EXPECTED["mandates"]["default"]):
+            cmd += ["--accepted-mandate", os.path.join(FX, m)]
         for d in case.get("assessments", [case.get("amep")]):
             cmd += ["--amep-verdict", os.path.join(FX, d, "amep-verdict.dsse.json"),
                     "--packet", os.path.join(FX, d, "amep-packet.json")]

@@ -2,16 +2,23 @@
   "_type": "https://in-toto.io/Statement/v1",
   "subject": [
     {
-      "name": "https://github.com/example-org/orders-service/commit/a0c2e4f6b8d0a2c4e6f8b0d2a4c6e8f0b2d4a6c8",
+      "uri": "https://example-org.jfrog.io/artifactory/agentic-session-logs/4d6f8a0c-2e4b-4c6d-9f1a-3b5d7f9a1c42.json",
       "digest": {
-        "gitCommit": "a0c2e4f6b8d0a2c4e6f8b0d2a4c6e8f0b2d4a6c8"
+        "sha256": "1e90b5e427207470df52d05ff2a602390ccd4891141d07569333771d701a1c93"
       }
     }
   ],
   "predicateType": "https://github.com/stafordtituss/amep/verdict/v0.3",
   "predicate": {
+    "mandate": {
+      "name": "scope-FIN-3678",
+      "uri": "https://example-org.jfrog.io/artifactory/agentic-scopes/scope-FIN-3678.json",
+      "digest": {
+        "sha256": "13ac068c1c8dbbcb3a9084106c4343c963b934184b3de6d801be65ee6d6abbc3"
+      }
+    },
     "packet": {
-      "sha256": "a3838c70ea1db0fd64b6097ecbbc2de7699f0171dccb37fc2ea8c297fa456933"
+      "sha256": "309c81e7637495dee0bc201c31357b80811eadbb21f2741502235addebce8869"
     },
     "keyset": {
       "sha256": "746e54bc995d4db52fc613f8b83c5f2d479519e5b4915b1a078e1017ece8fcba"

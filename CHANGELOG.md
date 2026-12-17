@@ -20,6 +20,17 @@ Proposed as suite v0.3.40, after v0.3.39 (#213, the type of every claim member),
 - **Suite v0.3.40:** 881 core vectors (218 positive, 663 must-reject), 38 new over v0.3.39: the 14 mutant witnesses of `paper/eval/mutant-witnesses.json` and 24 fuzz witnesses, each an existing vector with the fuzzer's minimal change. No existing outcome changes. Spec 15.2 now gives the suite's true size (it said 828). Nine claim-type vectors and three claim-type fuzz witnesses drafted here were dropped in favour of #213's.
 - **`interop/mcp-rug-pull`:** its mandates and receipts carry `internal->svc:invoice-enrich`, which doesn't match 5.1.2's data-flow pattern. Neither #213 nor this change enforces the pattern (both type a flow list as an array of strings), so the six cases are unchanged; whether the pattern should be enforced is left open.
 
+## APE release gate: the verdict is about a session log and names its mandate (unreleased)
+
+After JFrog's review of the APE integration (jfrog/agentic-process-evidence#18), the verdict statement is about one session, like APE's session alignment evidence, and names the owner's delegation scope it was judged against. The scope is no longer referenced from the APE evidence, so a session can be judged again when the scope changes.
+
+- **Spec 10.8 (clarified).** The statement's subject may be what the evaluated actions are about instead of the packet, including, for integrations such as APE, the stored session log as `{uri, digest}`. A new OPTIONAL predicate member, `mandate` (`name`, `uri`, `digest.sha256` over the stored bytes), names the mandate the packet was judged against. It sits beside the verdict record, not in it, so the record is unchanged.
+- **Both reference packages.** `statement()` accepts a subject with a `uri` instead of a `name` (a `name` still works), and a `mandate` argument. Python `verdicts.py` and JS `verdict.mjs`, with a unit test each.
+- **`interop/jfrog-ape/release-gate/`.** Each verdict's subject is its session log, equal to the `sessionsLogs[]` entry, and `predicate.mandate` names the scope. The `delegation` context artifact is gone from the APE evidence, so the evidence and packet digests change; the session logs and scope don't. The gate takes `--accepted-mandate`: a verdict under another mandate is set aside, not refused; a verdict whose packet holds another mandate than it names is refused; every declared session needs exactly one verdict under an accepted mandate; and with none at all, the gate rejects. New fixtures: a broader scope and two more verdicts on the violated session, with five new cases, committed as expected results before the gate changed.
+- **Regenerated:** the rendered spec page, and `interop/verdict-record/` (its records name the Python sources by digest).
+
+`interop/jfrog-ape/` (the earlier approved-push example) is unchanged and keeps the earlier design; its README now says so. No suite change; no vector changes.
+
 ## Every claim member of the wrong form is malformed (suite v0.3.39, unreleased)
 
 Proposed as suite v0.3.39, after v0.3.38 (#208). Renumber it if the open suite PRs land in another order.
