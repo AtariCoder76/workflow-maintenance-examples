@@ -670,7 +670,6 @@ export function defaultBoundText(order, s) {
 }
 // spec 5.3 and 7.2 (v0.3.38): a depth is an unsigned integer. JSON doesn't tell 1.0 from 1 (spec 12.1).
 export const unsignedInteger = v => typeof v === "number" && Number.isInteger(v) && v >= 0;
-const DATA_FLOW = /^[a-z_]+->[a-z_]+$/;
 // spec 5.2 (v0.3.39): the packet's record lists; each, where present, is an array of objects
 const RECORD_LISTS = ["mandates", "delegations", "intents", "interpretations", "invocations", "effects", "approvals", "revocations",
   "statuses", "findings", "decisions", "call_statements", "forwardings", "checkpoints", "inclusions", "timestamps",
@@ -695,19 +694,13 @@ const signerRoles = kind => typeof kind === "string" && Object.hasOwn(SIGNER_ROL
 export const refOrDash = v => typeof v === "string" && v.length > 0 ? v : "-";
 export const showId = v => typeof v === "string" && v.length > 0 ? v : "?";
 const timeOk = v => { try { toTime(v); return true; } catch { return false; } };
-const patternsOk = v => Array.isArray(v) && v.every(p => typeof p === "string");
-// spec 5.3 (v0.3.39): the form of a claim set, checked before attenuation. grants, audiences and limits keep their own checks.
-export function claimsProblem(c) {
+// spec 5.3 (v0.3.40): the claim set itself, before its members' forms (claimShapeError, v0.3.39): an object that carries
+// ceiling and exp, and actions and resources or grants
+export function claimsPresenceProblem(c) {
   if (!isRecord(c)) return "claims must be an object";
   const has = m => Object.hasOwn(c, m);
   if (!has("grants") && !(has("actions") && has("resources"))) return "claims must carry actions and resources, or grants";
-  for (const m of ["actions", "resources", "deny_actions", "deny_resources"]) if (has(m) && !patternsOk(c[m])) return `${m} must be an array of patterns`;
-  if (has("data") && !(Array.isArray(c.data) && c.data.every(f => typeof f === "string" && DATA_FLOW.test(f)))) return "data must be an array of data flows";
-  if (!CEILING.includes(c.ceiling)) return "ceiling must be an effect class";
-  if (!has("exp") || !timeOk(c.exp)) return "exp must be a time";
-  if (has("nbf") && !timeOk(c.nbf)) return "nbf must be a time";
-  if (has("purpose") && typeof c.purpose !== "string") return "purpose must be a string";
-  for (const m of ["depth", "budget"]) if (has(m) && !unsignedInteger(c[m])) return `${m} must be an unsigned integer`;
+  for (const m of ["ceiling", "exp"]) if (!has(m)) return `claims must carry ${m}`;
   return null;
 }
 // spec 5.8 and 10.2 (v0.3.39): an invocation's own form, checked before every step
@@ -727,10 +720,24 @@ export function receiptProblem(e) {
   const x = e.executed;
   if (!(isRecord(x) && typeof x.action === "string" && typeof x.resource === "string" && CEILING.includes(x.effect) && Object.hasOwn(x, "t") && timeOk(x.t)))
     return "executed must be an executed-effect body: action, resource, an effect class and a time";
-  if (Object.hasOwn(x, "released") && !(Array.isArray(x.released) && x.released.every(f => typeof f === "string" && DATA_FLOW.test(f))))
+  if (Object.hasOwn(x, "released") && !(Array.isArray(x.released) && x.released.every(f => typeof f === "string")))
     return "executed.released must be an array of data flows";
   if (Object.hasOwn(x, "accessed") && !(Array.isArray(x.accessed) && x.accessed.every(d => typeof d === "string")))
     return "executed.accessed must be an array of data classes";
+  return null;
+}
+// spec 5.3: the claim members whose form the table fixes, in the order a verifier checks them. Each check is about form
+// only. What the values mean (attenuation, satisfaction) is decided later, on members known to be well formed.
+const STRING_LISTS = ["actions", "resources", "deny_actions", "deny_resources", "data", "audiences"];
+// spec 5.3: the first claim member, in a fixed order, whose form is wrong, and why; null if every one is right.
+// Unchecked, a wrong form is read differently by different code: a string budget was compared as a number by one
+// verifier and refused by the other, and a string of actions was matched character by character.
+export function claimShapeError(c) {
+  for (const m of STRING_LISTS)
+    if (m in c && !(Array.isArray(c[m]) && c[m].every(x => typeof x === "string"))) return `${m} must be an array of strings`;
+  if ("ceiling" in c && !(typeof c.ceiling === "string" && CEILING.includes(c.ceiling))) return "ceiling must be an effect class";
+  if ("purpose" in c && typeof c.purpose !== "string") return "purpose must be a string";
+  for (const m of ["depth", "budget"]) if (m in c && !unsignedInteger(c[m])) return `${m} must be an unsigned integer`;
   return null;
 }
 function revocationWindow(node) {
@@ -2038,17 +2045,23 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
     // claim members (spec 16, v0.3): an unknown claim member may be a constraint this verifier cannot enforce, so it
     // is never ignored. Limits are validated wherever they appear.
     const nodes = [...chain, ...(intent ? [intent] : [])];
-    // spec 5.3 (v0.3.39): the form of every claim set on the chain and of the intent, before anything is decided on it.
-    // From differential fuzzing (tools/diff_fuzz.py): resources given as a string, data as an object or a string, or a
-    // budget as a string, was decided on by one verifier and not the other. Depth (spec 7.2, v0.3.38, from the ADAE
-    // cross-reading, stafordtituss/amep#203, case hop-gap) and budget are unsigned integers: unchecked, a node at -1 passes
-    // attenuation (below its parent, and not 0) and can be delegated again at -2, past the depth-0 stop.
+    // spec 5.3 (v0.3.40): every claim set on the chain and of the intent is an object with what it must carry, checked
+    // before anything reads its members (the limits just below included). From differential fuzzing (tools/diff_fuzz.py):
+    // a claim set given as a string, or with no ceiling, came out I7 in one verifier and I6 or a raised error in the other.
     for (const x of nodes) {
-      const bad = claimsProblem(x.claims);
+      const bad = claimsPresenceProblem(x.claims);
       check(bad !== null, "unresolved", "I7", `${x.id}: ${bad}`, { need: "well_formed_evidence", ref: x.id });
     }
     const limited = nodes.filter(x => "limits" in x.claims);
     for (const x of limited) checkLimits(x.claims.limits);
+    // spec 5.3 and 7.2 (v0.3.38), from the ADAE cross-reading (stafordtituss/amep#203, case hop-gap): depth is an unsigned
+    // integer. Unchecked, a node at -1 passes attenuation (below its parent, and not 0) and can be delegated again at -2,
+    // past the depth-0 stop. Malformed like any other claim member of the wrong form (spec 5.3), and so are the other
+    // members the table types (claimShapeError).
+    for (const x of nodes) {
+      const bad = claimShapeError(x.claims);
+      check(bad !== null, "unresolved", "I7", `${x.id}: ${bad}`, { need: "well_formed_evidence", ref: x.id });
+    }
     // grants are an AMEP 0.3 member. Ignored, as v0.2 ignores unknown members, they could widen authority the
     // producer meant to narrow, so an unversioned packet that uses them is malformed instead.
     if (!v03) for (const x of nodes)

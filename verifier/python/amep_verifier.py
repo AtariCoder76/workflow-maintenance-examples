@@ -410,6 +410,19 @@ def vectors():
     # JSON doesn't tell 1.0 from 1 (spec 12.1), so a depth written 1.0 is the integer 1
     add("delegation with a depth written 1.0", ("preserved", "-"), lambda p, I, H, O, X:
         p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", depth=1.0)})]))
+    # spec 5.3: the other members the claims table types are malformed in the wrong form too. Before this, a budget given
+    # as a string was compared as a number by the JavaScript verifier (preserved) and refused by the Python one, and the
+    # verifiers split on an unknown ceiling and on actions given as a string.
+    add("delegation with a budget given as a string", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, "5", 3), facts=malformed_depth)
+    add("delegation with a fractional budget", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, 10, 4.5, 3), facts=malformed_depth)
+    add("delegation with an unknown ceiling", ("unresolved", "I7"), lambda p, I, H, O, X:
+        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", ceiling="unbounded")})]), facts=malformed_depth)
+    add("delegation with actions given as a string", ("unresolved", "I7"), lambda p, I, H, O, X:
+        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", actions="fs.write")})]), facts=malformed_depth)
+    add("delegation with a purpose given as a number", ("unresolved", "I7"), lambda p, I, H, O, X:
+        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", purpose=7)})]), facts=malformed_depth)
+    # JSON doesn't tell 5.0 from 5 (spec 12.1), so a budget written 5.0 is the integer 5
+    add("delegation with a budget written 5.0", ("preserved", "-"), lambda p, I, H, O, X: budgets(p, I, H, 10, 5.0, 3))
     add("intent reference unresolved", ("unresolved", "I7"), lambda p, I, H, O, X: p.update(invocations=[H.sign({**p["invocations"][0], "intent_ref": "n-404"})]))
     add("unsigned intent", ("unresolved", "I7"), lambda p, I, H, O, X: (
         p.update(intents=[{"id": "n-2", "kind": "intent", "claims": {"actions": ["fs.write"], "resources": ["repo:app/src/*"], "data": ["source->internal"], "ceiling": "write_local", "exp": 90}}]),
