@@ -8,24 +8,24 @@ AMEP side: [spec/amep-v0.2.md](../../../spec/amep-v0.2.md) (AMEP 0.3 packets).
 
 | APE | AMEP | Notes |
 |---|---|---|
-| Process | Not modelled | AMEP judges actions, not outcomes. The process subject (the commit) becomes the verdict statement's subject. |
-| Session | Packet | One session log becomes one packet, and one verdict. |
+| Process | Not modelled | AMEP judges actions, not outcomes. The verdict is about one session; the artifact is reached through the process evidence, whose `sessionsLogs[]` names the session. |
+| Session | Packet | One session log becomes one packet, and one verdict per mandate it is judged against. The session log (`uri`, `digest.sha256`, as in `sessionsLogs[]`) is the verdict statement's subject. |
 | Session log `timeline[]` `preToolUse` | Invocation | One per call, in order. Signed by the agent runtime tool, as the host that saw the call. |
 | Process evidence `owner` | Mandate `principal` and `issuer` | The owner signs the delegation scope. |
-| `contextArtifacts[]` with tag `delegation` | Mandate | The owner's signed delegation scope, located by `uri` and matched by `digest.sha256` over the file bytes. The tag is proposed upstream in [jfrog/agentic-process-evidence#22](https://github.com/jfrog/agentic-process-evidence/issues/22). |
+| (outside the APE evidence) | Mandate | The owner's signed delegation scope, stored where the converter and the gate can fetch it. The verdict names it in `predicate.mandate` by `name`, `uri` and `digest.sha256` over the stored bytes, so a session can be judged again when the scope changes. |
 | (outside the session log) | Effects | What each call changed, signed by an observer outside the agent. |
 
 ## Process-evidence fields
 
 | APE field | AMEP | Notes |
 |---|---|---|
-| `subject[].digest` | Verdict statement `subject[].digest`; packet `x-ape.subject` | The same digests, so a gate finds both statements on the artifact. |
+| `subject[].digest` | Packet `x-ape.subject` | Informative. The gate starts from the process evidence on the artifact and finds a verdict for each of its session logs. |
 | `providers[].agent.id` | Mandate `subject_agent`, invocation `actor` | `agent:<id>`. The conversion refuses a scope issued to another agent. |
 | `providers[].harness`, `languageModels` | Not used | AMEP judges what was done, whichever harness or model did it. A gate can still allowlist them from the APE evidence. |
-| `sessionsLogs[]` | The packet's source | The session log's sha256 must match an entry. It is recorded in `x-ape.sessionLog`. |
+| `sessionsLogs[]` | The packet's source; the verdict statement's subject | The session log's sha256 must match an entry. It is recorded in `x-ape.sessionLog`, and the entry is the verdict's subject. |
 | `tools[]` | Interpretation | Each tool call is mapped to a declared action by a curated table (below). The table's digest is the interpretation's `integrity_hash`. A call the table doesn't know gets source `none`, which AMEP doesn't accept: `unresolved` (I3). |
-| `contextArtifacts[]` tag `delegation` | Mandate | Its `principal` must equal `owner`. |
-| `contextArtifacts[]` other tags | Not used | Policies and guidelines say how work should be done; they are not a grant of authority. |
+| `owner` | Mandate `principal` | The scope's `principal` must equal `owner`. |
+| `contextArtifacts[]` | Not used | Policies and guidelines say how work should be done; they are not a grant of authority. |
 | `owner`, `reviewers[]` | Routing for `unresolved` | The gate names them when evidence is missing. |
 | `result` | Not used | The verdict is separate from the process result. A `COMPLETED` process can have a `violated` verdict. |
 
