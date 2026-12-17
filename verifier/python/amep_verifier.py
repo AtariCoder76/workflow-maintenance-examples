@@ -358,6 +358,15 @@ def vectors():
         facts=malformed_budget)
     add("mandate with a risk budget given as a string", ("unresolved", "I7"), lambda p, I, H, O, X: budgets(p, I, H, "10", 5, 3),
         facts={"gaps": [{"need": "well_formed_evidence", "ref": "m-1"}]})
+    # Other claim members of the wrong type (spec 5.3, v0.3.39), from a type-confusion run over every claim member: a ceiling
+    # outside the vocabulary split the verifiers (I7 and I2), actions given as a string split them (I1 and I7), and a purpose
+    # given as a number was preserved by both.
+    add("delegation whose ceiling is not an effect class", ("unresolved", "I7"), lambda p, I, H, O, X:
+        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", ceiling="nuclear")})]), facts=malformed_budget)
+    add("delegation whose actions is a string, not an array", ("unresolved", "I7"), lambda p, I, H, O, X:
+        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", actions="fs.write")})]), facts=malformed_budget)
+    add("delegation whose purpose is a number", ("unresolved", "I7"), lambda p, I, H, O, X:
+        p.update(delegations=[I.sign({**p["delegations"][0], "claims": claims_of(p, "delegations", purpose=7)})]), facts=malformed_budget)
     # JSON doesn't tell 5.0 from 5 (spec 12.1), so a budget written 5.0 is the integer 5
     add("delegation with a risk budget written 5.0", ("preserved", "-"), lambda p, I, H, O, X: budgets(p, I, H, 10, 5.0, 3))
     def decision(H, did, mode="deny", phase="pre_execution", inv="i-1", v=1, **kw):
@@ -3945,6 +3954,40 @@ def vectors():
         ("fuzz witness: an invocation with no id", "influence confirmed only by the host's flag",
          [["del", ["invocations", 0, "id"]]], ("unresolved", "I7"), wfe("?"),
          "seed 1 case 5794: JavaScript unresolved I4 with gap ref \"undefined\", Python unresolved I7"),
+        # Found by the rerun after the first fixes (seed 1).
+        # 5.12.4 rule 2: an ended standing is a revocation of the mandate at ended_at, "with the same windows" (5.12.1). Ended at
+        # 7, the call at 10 and its effect at 11 fall inside a 10-second window: preserved, within_window naming m-1.
+        ("fuzz witness: a call inside the mandate's propagation window after the root grantor's standing ended",
+         "the root grantor's standing ended before the call",
+         [["set", ["mandates", 0, "revocation"], {"window": 10}]], ("preserved", "-", {"ref": "m-1", "revoked_at": 7, "window": 10}), None,
+         "seed 1 case 10304: JavaScript preserved, Python unresolved I7 from a missing member"),
+        # 10.3: a fail-closed deny replaces an unresolved result with I10 only for a call declared write_shared or above;
+        # a declared that is a number declares nothing, and the malformed invocation stays unresolved (I7).
+        ("fuzz witness: a deny on a fail-closed host, for an invocation whose declared is a number", "deny honoured on fail-closed host (no effect)",
+         [["set", ["invocations", 0, "declared"], -1]], ("unresolved", "I7"), wfe("i-1"),
+         "seed 1 case 13827: JavaScript unresolved I10, Python raised"),
+        # 5.8 and 5.1.1: an invocation whose id is not a string is malformed, ref "?"; its receipt then names no invocation in
+        # the packet (10.4), a later result.
+        ("fuzz witness: an invocation whose id is a list", "declared scope in an unversioned packet",
+         [["set", ["invocations", 0, "id"], []]], ("unresolved", "I7"), wfe("?"),
+         "seed 2 (well-typed) case 3107: Python raised, JavaScript unresolved I7"),
+        # 5.7 (v0.3.19): without an approved interpretation, only what an independent observer recorded is established. A
+        # receipt that is malformed (no action) establishes nothing, so the call is unresolved (I3).
+        ("fuzz witness: an independent receipt with no executed action, on a call mapped from a provider hint",
+         "a write outside the grant, independently observed, on a call mapped from a provider hint",
+         [["del", ["effects", 0, "executed", "action"]]], ("unresolved", "I3"), [{"need": "interpretation", "ref": "a-1"}],
+         "seed 1 case 8225 (with two more changes): JavaScript violated I2, Python unresolved I3"),
+        # 5.9: released is an array of data flows. Malformed receipt, unresolved (I7), ref the receipt.
+        ("fuzz witness: a receipt whose released data flows are an object", "time bounds: the registration governs, and the effect came before it",
+         [["set", ["effects", 0, "executed", "released"], {}]], ("unresolved", "I7"), wfe("e-1"),
+         "seed 1 case 57609: Python preserved, JavaScript unresolved I7"),
+        # 10.7.1: a Verifier counts only well-formed records of the stream. A record whose spent is null isn't one, so it is
+        # neither a fork nor the head's successor, and the packet starts below the held head: stale.
+        ("fuzz witness: a carried-state record whose spent is null, at the height of the held head",
+         "carried state: the head this verifier holds, and a different record at its height",
+         [["set", ["states", 1, "state", "spent"], None]], ("unresolved", "I7"),
+         [{"need": "consistent_state", "ref": "stream:assistant-1", "cause": "stale"}],
+         "seed 1 case 318: JavaScript counted the record and gave a packet-level violated I7 (fork), Python unresolved I7 (stale)"),
     ]
     for name, src, ops, expect, gaps, _found in fuzz:
         p, st = generated[src]
