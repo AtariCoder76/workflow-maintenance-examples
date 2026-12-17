@@ -5,6 +5,23 @@ Specification drafts, conformance-suite versions and package versions are listed
 
 
 
+## Every claim member of the wrong form is malformed (suite v0.3.39, unreleased)
+
+Proposed as suite v0.3.39, after v0.3.38 (#208). Renumber it if the open suite PRs land in another order.
+
+v0.3.38 made a `depth` that isn't an unsigned integer malformed. The other members the claims table types had the same gap. A new differential check, run on `main` at `c1d843a`, found 35 of 60 wrong forms that one or both verifiers didn't refuse, including:
+- a `budget` given as a string: the JS verifier compared it as a number and the Python one refused it;
+- `deny_actions` or `deny_resources` given as a string: ignored by both verifiers, which lifted the denial;
+- a non-string `purpose`: accepted by both;
+- an unknown `ceiling`: `violated` (I2) in JS and `unresolved` (I7) in Python;
+- `actions` given as a string: `violated` (I1) in Python and `unresolved` (I7) in JS.
+
+- **Spec 5.3 (clarified).** A claim member whose value isn't of the form the table gives is malformed: `unresolved` (I7), need `well_formed_evidence`, with `ref` the node. This covers the pattern and data-flow lists (arrays of strings), `ceiling` (an effect class), `purpose` (a string), and `depth` and `budget` (unsigned integers). The form is checked before any rule reads the value.
+- **Both reference verifiers** do this in one place, `claim_shape_error` and `claimShapeError`, which replace v0.3.38's depth-only check. They run before attenuation, as that check did.
+- **`tools/claim_type_check.py` (new, in CI).** It puts every wrong JSON type into each typed member, runs both verifiers, and fails unless each packet is `unresolved` (I7) in both. Here, all 60 wrong forms over 9 members pass.
+- **Suite v0.3.39:** 843 core vectors, 6 new. Five are must-reject: a string budget, a fractional budget, an unknown ceiling, actions given as a string, and a purpose given as a number. One is positive: a budget written `5.0`. No existing outcome changes. The five must-reject vectors are schema-invalid by design.
+- **Regenerated:** the browser build, the site, the spec's Appendix B, the MCP bundle and `interop/verdict-record/` (884 records). #203's ADAE packets are unchanged.
+
 ## A depth that isn't an unsigned integer, and the default-bound reason text (suite v0.3.38, unreleased)
 
 Proposed as suite v0.3.38, after the open #187 (v0.3.35), #192 (v0.3.36) and #201 (v0.3.37); renumber if they land in another order.

@@ -670,6 +670,20 @@ export function defaultBoundText(order, s) {
 }
 // spec 5.3 and 7.2 (v0.3.38): a depth is an unsigned integer. JSON doesn't tell 1.0 from 1 (spec 12.1).
 export const unsignedInteger = v => typeof v === "number" && Number.isInteger(v) && v >= 0;
+// spec 5.3: the claim members whose form the table fixes, in the order a verifier checks them. Each check is about form
+// only. What the values mean (attenuation, satisfaction) is decided later, on members known to be well formed.
+const STRING_LISTS = ["actions", "resources", "deny_actions", "deny_resources", "data", "audiences"];
+// spec 5.3: the first claim member, in a fixed order, whose form is wrong, and why; null if every one is right.
+// Unchecked, a wrong form is read differently by different code: a string budget was compared as a number by one
+// verifier and refused by the other, and a string of actions was matched character by character.
+export function claimShapeError(c) {
+  for (const m of STRING_LISTS)
+    if (m in c && !(Array.isArray(c[m]) && c[m].every(x => typeof x === "string"))) return `${m} must be an array of strings`;
+  if ("ceiling" in c && !(typeof c.ceiling === "string" && CEILING.includes(c.ceiling))) return "ceiling must be an effect class";
+  if ("purpose" in c && typeof c.purpose !== "string") return "purpose must be a string";
+  for (const m of ["depth", "budget"]) if (m in c && !unsignedInteger(c[m])) return `${m} must be an unsigned integer`;
+  return null;
+}
 function revocationWindow(node) {
   const w = (node.revocation || {}).window ?? 0;
   if (typeof w !== "number" || !Number.isFinite(w) || w < 0) throw new Malformed("revocation window must be a non-negative number of seconds");
@@ -1951,9 +1965,12 @@ export function evaluate(pk, keys, sigOk, extraProtected = [], state = {}) {
     for (const x of limited) checkLimits(x.claims.limits);
     // spec 5.3 and 7.2 (v0.3.38), from the ADAE cross-reading (stafordtituss/amep#203, case hop-gap): depth is an unsigned
     // integer. Unchecked, a node at -1 passes attenuation (below its parent, and not 0) and can be delegated again at -2,
-    // past the depth-0 stop. Malformed like any other claim member of the wrong form (spec 5.3).
-    for (const x of nodes)
-      check("depth" in x.claims && !unsignedInteger(x.claims.depth), "unresolved", "I7", `${x.id}: depth must be an unsigned integer`, { need: "well_formed_evidence", ref: x.id });
+    // past the depth-0 stop. Malformed like any other claim member of the wrong form (spec 5.3), and so are the other
+    // members the table types (claimShapeError).
+    for (const x of nodes) {
+      const bad = claimShapeError(x.claims);
+      check(bad !== null, "unresolved", "I7", `${x.id}: ${bad}`, { need: "well_formed_evidence", ref: x.id });
+    }
     // grants are an AMEP 0.3 member. Ignored, as v0.2 ignores unknown members, they could widen authority the
     // producer meant to narrow, so an unversioned packet that uses them is malformed instead.
     if (!v03) for (const x of nodes)

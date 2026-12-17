@@ -2360,6 +2360,28 @@ def unsigned_integer(v) -> bool:
     return not isinstance(v, bool) and isinstance(v, (int, float)) and 0 <= v < float("inf") and v == int(v)
 
 
+# spec 5.3: the claim members whose form the table fixes, in the order a verifier checks them. Each check is about
+# form only. What the values mean (attenuation, satisfaction) is decided later, on members known to be well formed.
+_STRING_LISTS = ("actions", "resources", "deny_actions", "deny_resources", "data", "audiences")
+
+
+def claim_shape_error(c: dict):
+    """spec 5.3: the first claim member, in a fixed order, whose form is wrong, and why; None if every one is right.
+    Unchecked, a wrong form is read differently by different code: a string budget was compared as a number by one
+    verifier and refused by the other, and a string of actions was matched character by character."""
+    for m in _STRING_LISTS:
+        if m in c and not (isinstance(c[m], list) and all(isinstance(x, str) for x in c[m])):
+            return f"{m} must be an array of strings"
+    if "ceiling" in c and not (isinstance(c["ceiling"], str) and c["ceiling"] in CEILING):
+        return "ceiling must be an effect class"
+    if "purpose" in c and not isinstance(c["purpose"], str):
+        return "purpose must be a string"
+    for m in ("depth", "budget"):
+        if m in c and not unsigned_integer(c[m]):
+            return f"{m} must be an unsigned integer"
+    return None
+
+
 def effective_mode(node) -> str:
     """spec 5.12.11 (v0.3.33): when a revocation of this grant takes effect: issued (default), registered or witnessed."""
     rv = node.get("revocation") if isinstance(node, dict) else None
@@ -3035,10 +3057,11 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
         check_limits(n["claims"]["limits"])
     # spec 5.3 and 7.2 (v0.3.38), from the ADAE cross-reading (stafordtituss/amep#203, case hop-gap): depth is an unsigned
     # integer. Unchecked, a node at -1 passes attenuation (below its parent, and not 0) and can be delegated again at -2,
-    # past the depth-0 stop. Malformed like any other claim member of the wrong form (spec 5.3).
+    # past the depth-0 stop. Malformed like any other claim member of the wrong form (spec 5.3), and so are the other
+    # members the table types (claim_shape_error).
     for n in chain + ([intent] if intent else []):
-        _check("depth" in n["claims"] and not unsigned_integer(n["claims"]["depth"]), "unresolved", "I7",
-               f"{n['id']}: depth must be an unsigned integer", need="well_formed_evidence", ref=n['id'])
+        bad = claim_shape_error(n["claims"])
+        _check(bad is not None, "unresolved", "I7", f"{n['id']}: {bad}", need="well_formed_evidence", ref=n['id'])
     if not ctx["v03"]:
         # grants are an AMEP 0.3 member. Ignored, as v0.2 ignores unknown members, they could widen authority the
         # producer meant to narrow, so an unversioned packet that uses them is malformed instead.
