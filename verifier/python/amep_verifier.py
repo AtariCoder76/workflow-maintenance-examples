@@ -49,6 +49,134 @@ class Signer:
         return {**body, "proof": {"kid": self.kid, "alg": "Ed25519", "sig": self.key.sign(canon(body, strict=False)).hex()}}
 
 
+# ---------------- patching a packet and signing it again ----------------
+# Used for vectors derived from another vector by a small change (paper/eval/mutant-witnesses.json), by
+# tools/mutant_witness.py and by tools/diff_fuzz.py. Only records whose signature verified before the change are signed
+# again, with the same test key and proof version, so a record that was deliberately unsigned or forged stays so.
+# Digests that cite a changed record (invocation_digest, approval effect_digest, ...) are rewritten to the new digest.
+_SIGNERS: dict = {}
+WITNESSES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "paper", "eval", "mutant-witnesses.json")
+
+
+def _signer(kid: str) -> Signer:
+    if kid not in _SIGNERS:
+        _SIGNERS[kid] = Signer(kid)
+    return _SIGNERS[kid]
+
+
+def _sign_input(o: dict, proof: dict) -> bytes:
+    body = {k: v for k, v in o.items() if k not in ("proof", "proofs")}
+    if proof.get("v") == 2 and not isinstance(proof.get("v"), bool):
+        return signing_input({**body, "proof": proof})
+    return canon(body, strict=False)
+
+
+def _sig_valid(o: dict, keys: dict) -> bool:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    proofs = [o["proof"]] if isinstance(o.get("proof"), dict) else o.get("proofs") if isinstance(o.get("proofs"), list) else []
+    if not proofs:
+        return False
+    try:
+        for pr in proofs:
+            k = keys.get(pr.get("kid")) if isinstance(pr, dict) else None
+            if not isinstance(k, dict) or not isinstance(k.get("x"), str) or Signer(pr["kid"]).public()["x"] != k["x"]:
+                return False
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(k["x"])).verify(bytes.fromhex(pr["sig"]), _sign_input(o, pr))
+        return True
+    except Exception:
+        return False
+
+
+def _resign(o: dict) -> None:
+    proofs = [o["proof"]] if isinstance(o.get("proof"), dict) else o["proofs"]
+    for pr in proofs:
+        pr["sig"] = _signer(pr["kid"]).key.sign(_sign_input(o, {k: v for k, v in pr.items() if k != "sig"})).hex()
+
+
+def _postorder(x):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k not in ("proof", "proofs"):
+                yield from _postorder(v)
+        yield x
+    elif isinstance(x, list):
+        for v in x:
+            yield from _postorder(v)
+
+
+def _replace_str(x, old: str, new: str):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k in ("proof", "proofs"):
+                continue
+            if v == old:
+                x[k] = new
+            else:
+                _replace_str(v, old, new)
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            if v == old:
+                x[i] = new
+            else:
+                _replace_str(v, old, new)
+
+
+def get_path(x, path):
+    for p in path:
+        x = x[p]
+    return x
+
+
+def patch_packet(packet: dict, ops: list, keys: dict) -> dict:
+    """Returns a copy of packet with ops applied, then signed again. ops: ["del", path], ["set", path, value],
+    ["sign_as", path, kid] (sign the record at path with another test key, a role swap)."""
+    from amep_protocol.core import capped_digest
+    p = json.loads(json.dumps(packet))
+    objs = list(_postorder(p))
+    signed = {id(o) for o in objs if _sig_valid(o, keys)}
+    tracked = []   # (kind, object, digest it is cited by)
+    for o in objs:
+        if id(o) in signed:
+            tracked.append(("digest", o, digest(o)))
+        if isinstance(o.get("executed"), dict):
+            for fn in (approval_digest, capped_digest):
+                try:
+                    tracked.append((fn, o, fn(o["executed"])))
+                except Exception:
+                    pass
+    for op in ops:
+        *head, last = op[1]
+        parent = get_path(p, head)
+        if op[0] == "del":
+            del parent[last]
+        elif op[0] == "set":
+            parent[last] = json.loads(json.dumps(op[2]))
+        elif op[0] == "sign_as":
+            o = parent[last]
+            pr = o["proof"]
+            o["proof"] = {**{k: v for k, v in pr.items() if k != "sig"}, "kid": op[2], "sig": ""}
+            signed.add(id(o))
+        else:
+            raise ValueError(f"unknown op {op[0]}")
+    for _ in range(8):
+        for o in _postorder(p):
+            if id(o) in signed and (isinstance(o.get("proof"), dict) or isinstance(o.get("proofs"), list)):
+                _resign(o)
+        changed = False
+        for n, (kind, o, old) in enumerate(tracked):
+            try:
+                new = digest(o) if kind == "digest" else kind(o["executed"])
+            except Exception:
+                continue
+            if new != old:
+                _replace_str(p, old, new)
+                tracked[n] = (kind, o, new)
+                changed = True
+        if not changed:
+            break
+    return p
+
+
 
 # ---------------- vector suite ----------------
 T0 = 1767225600  # 2026-01-01T00:00:00Z, base for the RFC 3339 vectors
@@ -3714,6 +3842,17 @@ def vectors():
         rc(p, hops=RC_REDACT, rewrite=STAND, disposition="outcome_unknown",
            stmts=[(RCR, {"id": "c-1", "kind": "call_statement", "invocation": "i-1", "observed_by": "router:mcp", "disposition": "outcome_unknown",
                          "effect_count": 0, "t": 12, "args_digest": RC_R})]), facts=gap("receipt", "i-1"))
+
+    # Mutant witnesses (paper/eval/mutant-witnesses.json): an existing vector with one small change, signed again, that kills
+    # a mutant of the core no other vector detects (tools/mutant_witness.py). The expected results there were written
+    # from the specification and committed before these packets were generated.
+    generated = {n: (p, st) for n, _, p, st in V}
+    for w in json.load(open(WITNESSES, encoding="utf-8"))["vectors"]:
+        p, st = generated[w["from"]]
+        V.append((w["name"], (w["expect"]["outcome"], w["expect"]["invariant"]), patch_packet(p, w["ops"], keys),
+                  json.loads(json.dumps(st)) if st is not None else None))
+        if "blame" in w["expect"]:
+            BLAME[w["name"]] = w["expect"]["blame"]
     return keys, V
 
 

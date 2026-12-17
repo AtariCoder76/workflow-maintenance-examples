@@ -32,6 +32,16 @@ EXPECTED_INVALID = {"must-reject/malformed-timestamp.json",
                     "must-reject/time-bounds--a-witnessing-whose-time-is-not-a-time--malformed.json",
                     "must-reject/status-source--a-status-with-an-unknown-source.json",
                     "must-reject/status-source--a-grant-requiring-an-unknown-source.json",
+                    # mutant witnesses (paper/eval/mutant-witnesses.json): one malformed member each
+                    "must-reject/mutant-witness--a-call-statement-whose-dispatched-member-is-not-a-boolean.json",
+                    "must-reject/mutant-witness--a-declared-purpose-that-is-an-empty-string.json",
+                    "must-reject/mutant-witness--a-grant-that-requires-a-status-source-outside-the-vocabulary.json",
+                    "must-reject/mutant-witness--a-mandate-s-audiences-given-as-one-string--not-an-array.json",
+                    "must-reject/mutant-witness--a-receipt-whose-requested-name-is-an-empty-string.json",
+                    "must-reject/mutant-witness--a-revocation-status-with-an-unknown-lookup-value--for-a-grant-that-requires-no-status.json",
+                    "must-reject/mutant-witness--a-standing-status-from-a-source-outside-the-vocabulary.json",
+                    "must-reject/mutant-witness--a-standing-status-that-is-neither-in-force-nor-ended.json",
+                    "must-reject/mutant-witness--an-operation-that-is-an-empty-string.json",
                     # v0.3.12: a source that isn't an object naming a kid or an operator
                     "must-reject/a-receipt-whose-source-is-malformed.json",
                     # v0.3: malformed amounts and limits, and an unknown claim member, are schema-invalid by design

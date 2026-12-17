@@ -3,17 +3,17 @@
  "core_sha256": "5d90ac27a803034d33feddf4f9336ca7bd594bfeeba98ce6453fe0a1d17f6e61",
  "amep_protocol": "0.3.9",
  "counts": {
-  "core": 837,
+  "core": 851,
   "delegation-continuity": 25,
   "approval-path": 16
  },
- "total": 878,
+ "total": 892,
  "outcomes": {
-  "preserved": 224,
-  "violated": 304,
-  "unresolved": 350
+  "preserved": 225,
+  "violated": 306,
+  "unresolved": 361
  },
- "records_jsonl_sha256": "611a4001cff855c2949b9fa51807f8cf828e4b1f5907837f343222e262ca40ec",
+ "records_jsonl_sha256": "680498748044e6029c5dfa9e3e40bca9911816e454f75e0ce22c3ed9c1398200",
  "vectors": [
   {
    "name": "core--positive--a-board-s-revocation-reaching-its-threshold-only-by-counting-one-member-twice",
@@ -1999,6 +1999,23 @@
    "source": "vectors/positive/must-staple--the-gate-s-decision-carries-a-valid-status-staple.json",
    "keys": "vectors/keys.json",
    "record_sha256": "a25d376530d98fa7be681b9b64317ab88f6b24cf02510fcd63b317e63476d189",
+   "stated": {
+    "outcome": "preserved",
+    "invariant": "-",
+    "blame": null,
+    "gaps": []
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--positive--mutant-witness--a-standing-status-dated-exactly-at-the-key-set-s-since",
+   "suite": "core",
+   "source": "vectors/positive/mutant-witness--a-standing-status-dated-exactly-at-the-key-set-s-since.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "d01c35399473e90ca10191024ebe7b8810772df295f2d8457f8750b8b6a48a4c",
    "stated": {
     "outcome": "preserved",
     "invariant": "-",
@@ -10565,6 +10582,286 @@
     "invariant": "I6",
     "blame": "agent",
     "gaps": []
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-call-statement-whose-dispatched-member-is-not-a-boolean",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-call-statement-whose-dispatched-member-is-not-a-boolean.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "232bb14713e43ed9d28ea8fe8b7ac9fc26f01ecd4a23dbe35b787f1afd06a081",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "call_statement",
+      "ref": "c-0"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-declared-purpose-that-is-an-empty-string",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-declared-purpose-that-is-an-empty-string.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "e547e0562db60f389b7de02a042a4280b2696bdbfc99a58124e57042e5286f0a",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "i-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-gate-required-call-whose-echoed-decision-was-made-after-execution",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-gate-required-call-whose-echoed-decision-was-made-after-execution.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "d6c39ccf779158f53fd9c78dcfede2cc68cda618c5764fb83bd7a3e28128db6c",
+   "stated": {
+    "outcome": "violated",
+    "invariant": "I11",
+    "blame": "host",
+    "gaps": []
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-grant-that-requires-a-status-source-outside-the-vocabulary",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-grant-that-requires-a-status-source-outside-the-vocabulary.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "889b30764c042290cab39b912242a7bd9d0ea4b0f7563ed41a2aa94b1f262e1f",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "m-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-mandate-s-audiences-given-as-one-string--not-an-array",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-mandate-s-audiences-given-as-one-string--not-an-array.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "af6153fbecc24d816d3dffeb3af3e146dca3c201a8f9f4c61250ac6f55f3a214",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "m-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-receipt-whose-requested-name-is-an-empty-string",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-receipt-whose-requested-name-is-an-empty-string.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "8eae7a6bfddcf641fcf504acb7d8e4255274d25d6be6ecb259454f8fd05e1a6f",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "e-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-revocation-status-with-an-unknown-lookup-value--for-a-grant-that-requires-no-status",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-revocation-status-with-an-unknown-lookup-value--for-a-grant-that-requires-no-status.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "346ee04369a9e64d81d5e8fa5ff1b0545b3cdd671dfbcea31b6935d4f1860ea1",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "m-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-revocation-whose-freshness-bound-equals-its-stated-time--on-a-key-with-no-clock-ske",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-revocation-whose-freshness-bound-equals-its-stated-time--on-a-key-with-no-clock-skew.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "0eded44733e63361d2aa55348f47610327299a0cc796732fdb75841faa2a08fc",
+   "stated": {
+    "outcome": "violated",
+    "invariant": "I6",
+    "blame": "agent",
+    "gaps": [],
+    "basis": [
+     "key_uncompromised:issuer-1",
+     "key_uncompromised:time-host"
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-standing-status-from-a-source-outside-the-vocabulary",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-standing-status-from-a-source-outside-the-vocabulary.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "659ae7482677d0651691b46ca8e1abf2304c863e8a2d2e0573cd9f4d07a31b98",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "m-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--a-standing-status-that-is-neither-in-force-nor-ended",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--a-standing-status-that-is-neither-in-force-nor-ended.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "8091d83edb8205b867bde67ad6d53178a0f59c66310cc88924e32be25f36c878",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "m-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--an-approval-withdrawal-whose-log-inclusion-proof-does-not-verify",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--an-approval-withdrawal-whose-log-inclusion-proof-does-not-verify.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "2b240ee522f094e79e55e73a11de1946f757312e21f0f99b9ec512062a9f6c86",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "revocation_inclusion",
+      "ref": "r-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--an-operation-that-is-an-empty-string",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--an-operation-that-is-an-empty-string.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "8fcaa0391e358ba04a61426a41d66ac6d7f1e91034e3b57925da3d8e9647a0d7",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "i-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mutant-witness--an-outcome-unknown-call-statement-that-counts-an-effect",
+   "suite": "core",
+   "source": "vectors/must-reject/mutant-witness--an-outcome-unknown-call-statement-that-counts-an-effect.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "6d953d1f2980f7f7d04d9e8d27b795bc262aa8da8a056e64ddb9ed04be825813",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "call_statement",
+      "ref": "c-1"
+     }
+    ]
    },
    "expected": {
     "state": "released",
