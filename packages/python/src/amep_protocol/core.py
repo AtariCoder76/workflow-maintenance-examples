@@ -22,7 +22,7 @@ CEILING = ["read", "write_local", "write_shared", "external_send", "destructive"
 
 class Vocab(dict):
     """A registry keyed by names (spec 19). A value that is not a name, such as a list or an object a malformed record
-    carries, is in none of them, as in the JavaScript reference verifier, where it raised before (v0.3.39)."""
+    carries, is in none of them, as in the JavaScript reference verifier, where it raised before (v0.3.40)."""
 
     def get(self, k, default=None):
         try:
@@ -995,7 +995,7 @@ def time_evidence_problem(packet: dict):
 
 def evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None = None) -> list[Result]:
     """Evaluates a packet (spec 10). An exception never escapes: a packet the evaluation can't get through is malformed, and
-    every invocation in it is unresolved (I7), with the verifier state as it was on entry (spec 10.5 and P4, v0.3.39)."""
+    every invocation in it is unresolved (I7), with the verifier state as it was on entry (spec 10.5 and P4, v0.3.40)."""
     saved = json.loads(json.dumps(state)) if isinstance(state, dict) else None
     try:
         return _evaluate(packet, keys, extra_protected, state)
@@ -1021,7 +1021,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
     if bad:   # spec 12.1 (v0.3): not well-formed I-JSON within AMEP's bounds
         return _all_unresolved(packet, f"malformed packet: {bad}")
     bad = packet_shape_problem(packet)
-    if bad:   # spec 5.2 (v0.3.39): record lists are arrays of objects
+    if bad:   # spec 5.2 (v0.3.40): record lists are arrays of objects
         return _all_unresolved(packet, f"malformed packet: {bad}")
     version = packet.get("amep_version")
     if version not in SUPPORTED_VERSIONS:   # spec 16: never evaluate rules this verifier does not implement
@@ -2045,7 +2045,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
         ctx["pending_status"] = None   # the first missing revocation status of this invocation (spec 5.12 rule 3)
         ctx["current"] = rid
         try:
-            # spec 10.2 (v0.3.39): the invocation's own form, before every step, the quarantine check included
+            # spec 10.2 (v0.3.40): the invocation's own form, before every step, the quarantine check included
             bad = invocation_problem(inv)
             _check(bad is not None, "unresolved", "I7", f"{rid}: {bad}", need="well_formed_evidence", ref=rid)
             qs = [(f, j) for f in inv.get("influenced_by", []) if f in quarantined for j in quarantined[f] if j != rid]
@@ -2093,7 +2093,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
     eff_by_inv = {e["invocation"] for e in effects if isinstance(e.get("invocation"), str)}
     for d in decisions:
         # spec 5.13.2 (v0.3.24): a pre-execution decision that commits to the exact call; a different call executed
-        if not isinstance(d.get("invocation"), str):   # spec 10.3 (v0.3.39): names no invocation, so reconciled with nothing
+        if not isinstance(d.get("invocation"), str):   # spec 10.3 (v0.3.40): names no invocation, so reconciled with nothing
             continue
         if v03 and d.get("phase") == "pre_execution" and isinstance(d.get("invocation_digest"), str) and d.get("invocation") in eff_by_inv:
             inv_ = next((i for i in packet.get("invocations", []) if isinstance(i, dict) and i.get("id") == d.get("invocation")), None)
@@ -2409,14 +2409,14 @@ def unsigned_integer(v) -> bool:
     return not isinstance(v, bool) and isinstance(v, (int, float)) and 0 <= v < float("inf") and v == int(v)
 
 
-# spec 5.2 (v0.3.39): the packet's record lists; each, where present, is an array of objects
+# spec 5.2 (v0.3.40): the packet's record lists; each, where present, is an array of objects
 RECORD_LISTS = ("mandates", "delegations", "intents", "interpretations", "invocations", "effects", "approvals", "revocations",
                 "statuses", "findings", "decisions", "call_statements", "forwardings", "checkpoints", "inclusions", "timestamps",
                 "beacons", "witnessings", "bindings", "closures", "states", "segments")
 
 
 def packet_shape_problem(packet: dict):
-    """spec 5.2 (v0.3.39): a record list that is not an array of objects, or a pinned_adapters that is not a map of strings,
+    """spec 5.2 (v0.3.40): a record list that is not an array of objects, or a pinned_adapters that is not a map of strings,
     makes the packet malformed. Found by differential fuzzing (tools/diff_fuzz.py): such packets made a verifier raise."""
     for m in RECORD_LISTS:
         if m in packet:
@@ -2431,7 +2431,7 @@ def packet_shape_problem(packet: dict):
 
 
 class Index(dict):
-    """Records by id (spec 5.1.1, v0.3.39): ids are strings, so a reference that is not one finds nothing, where a list or
+    """Records by id (spec 5.1.1, v0.3.40): ids are strings, so a reference that is not one finds nothing, where a list or
     an object would otherwise make the lookup raise."""
 
     def get(self, k, default=None):
@@ -2452,12 +2452,12 @@ def signer_roles(kind) -> set:
 
 
 def ref_or_dash(v) -> str:
-    """A reference as a gap names it (spec 10.5.1): a non-empty string as it is, anything else "-" (v0.3.39)."""
+    """A reference as a gap names it (spec 10.5.1): a non-empty string as it is, anything else "-" (v0.3.40)."""
     return v if isinstance(v, str) and v else "-"
 
 
 def show_id(v) -> str:
-    """An id as results and gaps name it: a non-empty string as it is, anything else "?" (spec 5.1.1, v0.3.39)."""
+    """An id as results and gaps name it: a non-empty string as it is, anything else "?" (spec 5.1.1, v0.3.40)."""
     return v if isinstance(v, str) and v else "?"
 
 
@@ -2505,7 +2505,7 @@ def claim_shape_error(c: dict):
 
 
 def invocation_problem(inv: dict):
-    """spec 5.8 and 10.2 (v0.3.39): an invocation's own form, checked before every step."""
+    """spec 5.8 and 10.2 (v0.3.40): an invocation's own form, checked before every step."""
     if not (isinstance(inv.get("id"), str) and inv["id"]):
         return "an invocation's id must be a non-empty string"
     if "t" not in inv or not _time_ok(inv["t"]):
@@ -2522,7 +2522,7 @@ def invocation_problem(inv: dict):
 
 
 def receipt_problem(e: dict):
-    """spec 5.9 and 10.2 step 11 (v0.3.39): a receipt's executed body, checked right after its signature."""
+    """spec 5.9 and 10.2 step 11 (v0.3.40): a receipt's executed body, checked right after its signature."""
     x = e.get("executed")
     if not (isinstance(x, dict) and isinstance(x.get("action"), str) and isinstance(x.get("resource"), str) and x.get("effect") in CEILING
             and "t" in x and _time_ok(x["t"])):
@@ -3999,7 +3999,7 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
     for e in mine:
         _check(not vsig(e), "unresolved", "I7", "effect receipt unsigned or signer lacks the role", need="receipt_signature", ref=show_id(e.get("id")),
                cause=first_cause([e]))
-        # spec 10.2 step 11 (v0.3.39): the executed body's form, right after the signature, before anything judges or counts it
+        # spec 10.2 step 11 (v0.3.40): the executed body's form, right after the signature, before anything judges or counts it
         bad = receipt_problem(e)
         _check(bad is not None, "unresolved", "I7", f"receipt {show_id(e.get('id'))}: {bad}", need="well_formed_evidence", ref=show_id(e.get("id")))
         _check(not isinstance(e.get("observed_by"), str), "unresolved", "I7", f"receipt {e.get('id', '?')} names no observer", need="receipt_observer", ref=show_id(e.get("id")))

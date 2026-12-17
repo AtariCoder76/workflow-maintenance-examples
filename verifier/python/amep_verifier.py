@@ -3867,7 +3867,7 @@ def vectors():
         if "blame" in w["expect"]:
             BLAME[w["name"]] = w["expect"]["blame"]
 
-    # Fuzz witnesses (v0.3.39): disagreements between the two reference verifiers found by tools/diff_fuzz.py (seed 1, and
+    # Fuzz witnesses (v0.3.40): disagreements between the two reference verifiers found by tools/diff_fuzz.py (seed 1, and
     # seed 2 with --well-typed), each an existing vector with the fuzzer's minimal change (patch_packet signs again every
     # record that verified before). The expected result is written from the specification section named with it, not from
     # either verifier's output, and was committed before either verifier changed. Each entry: name, the vector it comes

@@ -670,12 +670,12 @@ export function defaultBoundText(order, s) {
 }
 // spec 5.3 and 7.2 (v0.3.38): a depth is an unsigned integer. JSON doesn't tell 1.0 from 1 (spec 12.1).
 export const unsignedInteger = v => typeof v === "number" && Number.isInteger(v) && v >= 0;
-// spec 5.2 (v0.3.39): the packet's record lists; each, where present, is an array of objects
+// spec 5.2 (v0.3.40): the packet's record lists; each, where present, is an array of objects
 const RECORD_LISTS = ["mandates", "delegations", "intents", "interpretations", "invocations", "effects", "approvals", "revocations",
   "statuses", "findings", "decisions", "call_statements", "forwardings", "checkpoints", "inclusions", "timestamps",
   "beacons", "witnessings", "bindings", "closures", "states", "segments"];
 const isRecord = v => !!v && typeof v === "object" && !Array.isArray(v);
-// spec 5.2 (v0.3.39): a record list that is not an array of objects, or a pinned_adapters that is not a map of strings, makes
+// spec 5.2 (v0.3.40): a record list that is not an array of objects, or a pinned_adapters that is not a map of strings, makes
 // the packet malformed. Found by differential fuzzing (tools/diff_fuzz.py): such packets made a verifier raise.
 export function packetShapeProblem(pk) {
   for (const m of RECORD_LISTS) {
@@ -687,10 +687,10 @@ export function packetShapeProblem(pk) {
   if (!isRecord(pa) || Object.values(pa).some(v => typeof v !== "string")) return "pinned_adapters must map adapter ids to versions";
   return null;
 }
-// an id as results and gaps name it: a non-empty string as it is, anything else "?" (spec 5.1.1, v0.3.39)
+// an id as results and gaps name it: a non-empty string as it is, anything else "?" (spec 5.1.1, v0.3.40)
 // spec 12.5: the roles that may sign a record of this kind; none for a kind that is not a known string
 const signerRoles = kind => typeof kind === "string" && Object.hasOwn(SIGNER_ROLES, kind) ? SIGNER_ROLES[kind] : [];
-// a reference as a gap names it (spec 10.5.1): a non-empty string as it is, anything else "-" (v0.3.39)
+// a reference as a gap names it (spec 10.5.1): a non-empty string as it is, anything else "-" (v0.3.40)
 export const refOrDash = v => typeof v === "string" && v.length > 0 ? v : "-";
 export const showId = v => typeof v === "string" && v.length > 0 ? v : "?";
 const timeOk = v => { try { toTime(v); return true; } catch { return false; } };
@@ -703,7 +703,7 @@ export function claimsPresenceProblem(c) {
   for (const m of ["ceiling", "exp"]) if (!has(m)) return `claims must carry ${m}`;
   return null;
 }
-// spec 5.8 and 10.2 (v0.3.39): an invocation's own form, checked before every step
+// spec 5.8 and 10.2 (v0.3.40): an invocation's own form, checked before every step
 export function invocationProblem(inv) {
   if (!(typeof inv.id === "string" && inv.id.length > 0)) return "an invocation's id must be a non-empty string";
   if (!Object.hasOwn(inv, "t") || !timeOk(inv.t)) return "t must be a time";
@@ -715,7 +715,7 @@ export function invocationProblem(inv) {
     if (Object.hasOwn(inv, m) && !(Array.isArray(inv[m]) && inv[m].every(j => typeof j === "string"))) return `${m} must be an array of ids`;
   return null;
 }
-// spec 5.9 and 10.2 step 11 (v0.3.39): a receipt's executed body, checked right after its signature
+// spec 5.9 and 10.2 step 11 (v0.3.40): a receipt's executed body, checked right after its signature
 export function receiptProblem(e) {
   const x = e.executed;
   if (!(isRecord(x) && typeof x.action === "string" && typeof x.resource === "string" && CEILING.includes(x.effect) && Object.hasOwn(x, "t") && timeOk(x.t)))
@@ -847,7 +847,7 @@ export function evaluateText(text, keys, sigOk, extraProtected = [], state = {})
   return evaluate(pk, keys, sigOk, extraProtected, state);
 }
 // An exception never escapes evaluate: a packet the evaluation can't get through is malformed, and every invocation in it is
-// unresolved (I7), with the verifier state as it was on entry (spec 10.5 and P4, v0.3.39).
+// unresolved (I7), with the verifier state as it was on entry (spec 10.5 and P4, v0.3.40).
 export function evaluate(pk, keys, sigOk, extraProtected = [], state = {}) {
   const saved = isRecord(state) ? JSON.parse(JSON.stringify(state)) : null;
   try {
@@ -865,7 +865,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   bad = malformedReason(pk);
   if (bad) return allUnresolved(pk, `malformed packet: ${bad}`); // spec 12.1 (v0.3)
   bad = packetShapeProblem(pk);
-  if (bad) return allUnresolved(pk, `malformed packet: ${bad}`); // spec 5.2 (v0.3.39): record lists are arrays of objects
+  if (bad) return allUnresolved(pk, `malformed packet: ${bad}`); // spec 5.2 (v0.3.40): record lists are arrays of objects
   const version = pk.amep_version ?? null;
   if (![null, "0.2", "0.3"].includes(version)) return allUnresolved(pk, `unsupported amep_version ${JSON.stringify(version)}`); // spec 16
   const v03 = version === "0.3";
@@ -1350,7 +1350,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   };
   const firstCause = os => { const o = os.find(x => !verify(x)); return os.some(x => !verify(x)) ? sigCause(o) : undefined; };
   const objs = Object.create(null);
-  // records by id (spec 5.1.1, v0.3.39): ids are strings, so a reference that is not one finds nothing, where a list would
+  // records by id (spec 5.1.1, v0.3.40): ids are strings, so a reference that is not one finds nothing, where a list would
   // otherwise be read as the string it joins to
   const obj = k => typeof k === "string" && Object.hasOwn(objs, k) ? objs[k] : undefined;
   const notes = new Map();   // per invocation: a note for a preserved result (spec 5.12.1)
@@ -1733,7 +1733,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
     pendingStatus = null;
     current = id;
     try {
-      // spec 10.2 (v0.3.39): the invocation's own form, before every step, the quarantine check included
+      // spec 10.2 (v0.3.40): the invocation's own form, before every step, the quarantine check included
       const bad = invocationProblem(inv);
       check(bad !== null, "unresolved", "I7", `${id}: ${bad}`, { need: "well_formed_evidence", ref: id });
       const qs = [];
@@ -2743,7 +2743,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
     };
     for (const e of mine) {
       check(!verify(e), "unresolved", "I7", "effect receipt unsigned or signer lacks the role", { need: "receipt_signature", ref: showId(e.id), cause: firstCause([e]) });
-      // spec 10.2 step 11 (v0.3.39): the executed body's form, right after the signature, before anything judges or counts it
+      // spec 10.2 step 11 (v0.3.40): the executed body's form, right after the signature, before anything judges or counts it
       const badReceipt = receiptProblem(e);
       check(badReceipt !== null, "unresolved", "I7", `receipt ${showId(e.id)}: ${badReceipt}`, { need: "well_formed_evidence", ref: showId(e.id) });
       check(typeof e.observed_by !== "string", "unresolved", "I7", `receipt ${e.id ?? "?"} names no observer`, { need: "receipt_observer", ref: showId(e.id) });
@@ -3118,7 +3118,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   // spec 10.3 decision reconciliation: only PRE-execution decisions can be contradicted or confirm a block
   const effInv = new Set(effects.flatMap(e => typeof e.invocation === "string" ? [e.invocation] : []));
   for (const d of decisions) {
-    if (typeof d.invocation !== "string") continue;   // spec 10.3 (v0.3.39): names no invocation, so reconciled with nothing
+    if (typeof d.invocation !== "string") continue;   // spec 10.3 (v0.3.40): names no invocation, so reconciled with nothing
     // spec 5.13.2 (v0.3.24): a pre-execution decision may commit to the exact call it decided on (`invocation_digest`). A
     // call that then executed with a different digest is not the call the gate decided on: a substitution between check
     // and use, so violated (I11), blamed on the host.
@@ -3139,7 +3139,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       // not_executed statement from an observer does, which the call's own evaluation already honours. They change
       // nothing for read and write_local; for a high-impact call, the missing independent record is named (I10).
       const inv = (pk.invocations || []).find(i => i.id === d.invocation);
-      if (inv && invocationProblem(inv) !== null) continue;   // spec 10.3 (v0.3.39): nothing is decided on a malformed invocation
+      if (inv && invocationProblem(inv) !== null) continue;   // spec 10.3 (v0.3.40): nothing is decided on a malformed invocation
       const low = !!inv && ["read", "write_local"].includes((inv.declared || {}).effect) && !((declClass(inv) ?? 0) >= HI);
       const cur = out.find(r => r.id === d.invocation);
       // spec 5.13.3 (v0.3.29), from Matthew Fuchs's runs: a refused attempt is evidence about the agent. An authority
