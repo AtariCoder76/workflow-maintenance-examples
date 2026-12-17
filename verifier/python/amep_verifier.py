@@ -3866,6 +3866,8 @@ def vectors():
                   json.loads(json.dumps(st)) if st is not None else None))
         if "blame" in w["expect"]:
             BLAME[w["name"]] = w["expect"]["blame"]
+        if "gaps" in w["expect"]:
+            FACTS[w["name"]] = {"gaps": w["expect"]["gaps"]}
 
     # Fuzz witnesses (v0.3.40): disagreements between the two reference verifiers found by tools/diff_fuzz.py (seed 1, and
     # seed 2 with --well-typed), each an existing vector with the fuzzer's minimal change (patch_packet signs again every

@@ -3,17 +3,17 @@
  "core_sha256": "aa935642933b76cd53f4731d435752cc0ba801034a5a9dbed87d27f9ea411749",
  "amep_protocol": "0.3.9",
  "counts": {
-  "core": 881,
+  "core": 883,
   "delegation-continuity": 25,
   "approval-path": 16
  },
- "total": 922,
+ "total": 924,
  "outcomes": {
   "preserved": 228,
   "violated": 306,
-  "unresolved": 388
+  "unresolved": 390
  },
- "records_jsonl_sha256": "568ef65b2b6324dc3153a0a4fcaa6836ef0f089782698d2bc457d0b2f4db2b91",
+ "records_jsonl_sha256": "43668072a3c2c4f636a3704fdefacbd02a78d53e4187be03348216922f035a30",
  "vectors": [
   {
    "name": "core--positive--a-board-s-revocation-reaching-its-threshold-only-by-counting-one-member-twice",
@@ -7282,6 +7282,28 @@
    }
   },
   {
+   "name": "core--must-reject--delegation-with-an-empty-audiences-list",
+   "suite": "core",
+   "source": "vectors/must-reject/delegation-with-an-empty-audiences-list.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "02d86784201f19caea1b9cc85e8eebccbe7d6716a2933479487adac0ad4bd811",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "d-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
    "name": "core--must-reject--delegation-with-an-unknown-ceiling",
    "suite": "core",
    "source": "vectors/must-reject/delegation-with-an-unknown-ceiling.json",
@@ -10706,6 +10728,28 @@
    "source": "vectors/must-reject/mandate-with-a-negative-depth.json",
    "keys": "vectors/keys.json",
    "record_sha256": "48de5e44500a6126c05abcd7b8358ef35e7fc010997a57b3bd9df3d1d752b054",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "well_formed_evidence",
+      "ref": "m-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--mandate-with-an-empty-audiences-list",
+   "suite": "core",
+   "source": "vectors/must-reject/mandate-with-an-empty-audiences-list.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "d1c0f071f2e037a18032f9d5ec7aec114f304f671db823afc8b872e1fc4d7a49",
    "stated": {
     "outcome": "unresolved",
     "invariant": "I7",
