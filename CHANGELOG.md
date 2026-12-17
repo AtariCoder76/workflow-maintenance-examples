@@ -20,7 +20,7 @@ v0.3.38 made a `depth` that isn't an unsigned integer malformed. The other membe
 - **Both reference verifiers** do this in one place, `claim_shape_error` and `claimShapeError`, which replace v0.3.38's depth-only check. They run before attenuation, as that check did.
 - **`tools/claim_type_check.py` (new, in CI).** It puts every wrong JSON type into each typed member, runs both verifiers, and fails unless each packet is `unresolved` (I7) in both. Here, all 60 wrong forms over 9 members pass.
 - **Suite v0.3.39:** 843 core vectors, 6 new. Five are must-reject: a string budget, a fractional budget, an unknown ceiling, actions given as a string, and a purpose given as a number. One is positive: a budget written `5.0`. No existing outcome changes. The five must-reject vectors are schema-invalid by design.
-- **Regenerated:** the browser build, the site, the spec's Appendix B, the MCP bundle and `interop/verdict-record/` (884 records). #203's ADAE packets are unchanged.
+- **Regenerated:** the browser build, the site, the spec's Appendix B, the MCP bundle (and its test's count) and `interop/verdict-record/` (884 records). #203's ADAE packets are unchanged.
 
 ## A depth that isn't an unsigned integer, and the default-bound reason text (suite v0.3.38, unreleased)
 
