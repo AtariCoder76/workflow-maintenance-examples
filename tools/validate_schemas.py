@@ -70,6 +70,9 @@ EXPECTED_INVALID = {"must-reject/malformed-timestamp.json",
                     "must-reject/mutant-witness--a-standing-status-from-a-source-outside-the-vocabulary.json",
                     "must-reject/mutant-witness--a-standing-status-that-is-neither-in-force-nor-ended.json",
                     "must-reject/mutant-witness--an-operation-that-is-an-empty-string.json",
+                    # v0.3.41: an empty audiences list (spec 5.3: non-empty, as the schema's minItems 1)
+                    "must-reject/mandate-with-an-empty-audiences-list.json",
+                    "must-reject/delegation-with-an-empty-audiences-list.json",
                     # v0.3.12: a source that isn't an object naming a kid or an operator
                     "must-reject/a-receipt-whose-source-is-malformed.json",
                     # v0.3: malformed amounts and limits, and an unknown claim member, are schema-invalid by design

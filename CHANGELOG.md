@@ -5,6 +5,13 @@ Specification drafts, conformance-suite versions and package versions are listed
 
 
 
+## An empty audiences list (suite v0.3.41, unreleased)
+
+`paper/eval/mutation.py --check` on v0.3.40 reported one surviving mutant that is not equivalent: deleting the core's check that `audiences` is a non-empty list of patterns. Since v0.3.39 the claim-type check catches `audiences` given as a string, so the earlier mutant witness no longer tells that mutant apart, and nothing in the suite gave an empty list.
+
+- **Spec 5.3 (clarified).** `audiences` is a non-empty array of audience patterns, as the JSON Schema (`minItems` 1) and the CDDL already said. An empty array is malformed: `unresolved` (I7), need `well_formed_evidence`, `ref` the node, checked before any rule reads it. It is not an intersection that admits no service. Both reference verifiers already did this.
+- **Suite v0.3.41:** 883 core vectors (218 positive, 665 must-reject), 2 new over v0.3.40, `mandate-with-an-empty-audiences-list` (ref `m-1`) and `delegation-with-an-empty-audiences-list` (ref `d-1`), from the entries added to `paper/eval/mutant-witnesses.json`. Both are deliberately schema-invalid (92 now). No existing outcome changes. `mutation.py --check` passes with no unlisted survivors.
+
 ## Malformed input the two verifiers disagreed on, found by differential fuzzing (suite v0.3.40, unreleased)
 
 Proposed as suite v0.3.40, after v0.3.39 (#213, the type of every claim member), on which it is built; renumber if they land in another order.
