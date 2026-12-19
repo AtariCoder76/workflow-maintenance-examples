@@ -38,3 +38,15 @@ Writing AMEP's readings of SangHyun Hwang's human-approval vectors for CoSAI WS4
 
 - **HAP-001** (a high-impact call with no approval) maps to a risk budget of 0 today. stafordtituss/amep#222 proposes `approval.required` on a grant, which says it directly.
 - **HAP-006** (an unsigned revocation view) isn't a gap. AMEP asks for the signed record by design.
+
+## Prior art
+
+**A.** The closest prior art is AP2's `payment.budget` on an open payment mandate (`max`, `currency`), where "the amount MUST be added to the accumulated total". Verifiable Intent draft 0.1, §4.5 `mandate.payment.budget`, is similar: it checks the "sum of all previously authorized" amounts against `max`. UK Open Banking VRP puts `PeriodicLimits` on the PSU's consent. In all three, the ceiling sits on the consent, and authorized amounts count, not settled ones. `max_total` follows them. Two things none of them says:
+- **What happens when the total can't be counted.** Here it is `unresolved`: a04 for a missing total, a05 for an unknown outcome held against the ceiling.
+- **Whether the approver saw the running total.** That is the open question in a10 and a11. A stronger form would also sign a hash over the ordered effects counted so far, so that a packet missing one of them can't be read as matching. It is left for review.
+
+x402's `upto` and UPI AutoPay's `max_amount` bound one debit, as `max_value` already does.
+
+**B.** RFC 7519 allows "some small leeway" on `exp`/`nbf`, one-sided. ETSI EN 319 102-1 returns INDETERMINATE when time can't settle the order, and RFC 3161's `accuracy` turns a time into an interval. Section 5.12.3 already follows those two for nodes, and B extends it to approvals. DPoP (RFC 9449) avoids two clocks by having the server issue a nonce. The AMEP counterpart is the invocation's `approval_digest`, which already orders the approval before the call without a clock. It doesn't settle `expiry`, which still needs the clocks.
+
+**C.** RFC 5280 makes revocation permanent (only `certificateHold` can be lifted), and Certificate Transparency monitors keep the last tree head and accept only consistent extensions. AMEP already has the second for approvals that name `revocation.log` (Section 5.10.2 rule 5). Carried `approvals_withdrawn` is the first, for approvals that don't name a log. Token Status List §13.8 recommends deleting retained status, for privacy. An auditor needs the opposite, and verifier state is already the verifier's own record (Section 10.7).
