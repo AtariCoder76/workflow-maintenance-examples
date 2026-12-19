@@ -1072,6 +1072,17 @@ def vectors():
         pay(p, ["184.10"], EUR(per_call="500.00"), deleg_limits=EUR(per_call="100.00")))
     add("malformed limit (period without per_period)", ("unresolved", "I7"), lambda p, *a:
         pay(p, ["84.10"], EUR(per_call="500.00", period=MONTH)))
+    # spec 7.1 rule 10 (v0.3.43): per_effect is compared like per_call, as both verifiers always did. Found by the
+    # automotive cases (interop/automotive c3, stafordtituss/amep#233; interop/automotive-spec-gaps A1 and A2).
+    add("delegation raises the per-effect limit", ("violated", "I1"), lambda p, *a:
+        pay(p, ["84.10"], EUR(per_effect="500.00"), deleg_limits=EUR(per_effect="5000.00")), facts={"blame": "delegator"})
+    add("delegation lowers the per-effect limit", ("preserved", "-"), lambda p, *a:
+        pay(p, ["84.10"], EUR(per_effect="500.00"), deleg_limits=EUR(per_effect="100.00")))
+    # spec 10.5 (v0.3.43): a packet that records no call is unresolved (I7), need invocation, as both verifiers always
+    # returned. Found by the automotive cases (interop/automotive e6 step 1; interop/automotive-spec-gaps B1). The
+    # sequence in vectors/sequences shows its records still update carried state (B2).
+    add("a packet with no invocations", ("unresolved", "I7"), lambda p, *a: pay(p, [], EUR(per_effect="500.00")),
+        facts={"gaps": [{"need": "invocation", "ref": "-"}]})
 
     # Quantity limits beyond money: an in-scope bulk read that exceeds a record cap (data exfiltration volume).
     def records(p, n_records, unit="count:records", limit_extra=None):
@@ -4338,6 +4349,17 @@ def sequences():
     S.append(("a withdrawal by a key without standing is not carried (c05)", [
         (withdrawn(AM, 8), ("preserved", "-"), {}, done, {}, {}),
         (cites(), ("preserved", "-"), {}, done, {"ap-1": "i-2"}, {})]))
+    # a packet with no invocations (spec 10.5 and 10.7, v0.3.43), interop/automotive e6 (stafordtituss/amep#233) and
+    # interop/automotive-spec-gaps B2: a withdrawal synced on its own, with no call, is unresolved (I7), need invocation,
+    # since it shows no action; the withdrawal is still verified and carried, so the later call citing ap-1 is violated.
+    def only_withdrawal(signer, t):
+        p = chain()
+        p.update(approvals=[wap], revocations=[signer.sign({"id": "r-1", "kind": "revocation", "target": "ap-1", "t": t}, v=2)],
+                 invocations=[])
+        return p
+    S.append(("a packet with no invocations still carries its verified withdrawal to the next packet", [
+        (only_withdrawal(AL, 8), ("unresolved", "I7"), {}, {}, {}, {"ap-1": "r-1"}),
+        (cites(), ("violated", "I8"), {}, {}, {}, {"ap-1": "r-1"})]))
     keys = {s.kid: s.public() for s in (I, H, O)}
     keys[AL.kid] = {**AL.public(), "controller": "user:alice"}
     keys[AM.kid] = {**AM.public(), "controller": "user:mallory"}

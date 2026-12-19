@@ -3,17 +3,17 @@
  "core_sha256": "48252131c61e72375a36a3fa4deb7b96c72a4407eb612a36b613c233f9d1a6f8",
  "amep_protocol": "0.3.9",
  "counts": {
-  "core": 927,
+  "core": 930,
   "delegation-continuity": 25,
   "approval-path": 16
  },
- "total": 968,
+ "total": 971,
  "outcomes": {
-  "preserved": 238,
-  "violated": 319,
-  "unresolved": 411
+  "preserved": 239,
+  "violated": 320,
+  "unresolved": 412
  },
- "records_jsonl_sha256": "e50ab5de4dff791c24b80ebf15286f65539de997d4dd728bc34bfaa7ae4b8d93",
+ "records_jsonl_sha256": "0b81b14a8bdb68483e626c61492af7c0b13b63e6da0e913d03f4a666f1973dad",
  "vectors": [
   {
    "name": "core--positive--a-board-s-revocation-reaching-its-threshold-only-by-counting-one-member-twice",
@@ -1117,6 +1117,23 @@
    "source": "vectors/positive/delegation-keeps-the-parent-s-full-budget.json",
    "keys": "vectors/keys.json",
    "record_sha256": "793f60409ca695d151580a5532afb4751c89a2041518e802b0b1f35bbe3b4b73",
+   "stated": {
+    "outcome": "preserved",
+    "invariant": "-",
+    "blame": null,
+    "gaps": []
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--positive--delegation-lowers-the-per-effect-limit",
+   "suite": "core",
+   "source": "vectors/positive/delegation-lowers-the-per-effect-limit.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "12b7985eca4390e9e67f98b58b5eeebab1930905b88ce196d2801e9c6c2b9a57",
    "stated": {
     "outcome": "preserved",
     "invariant": "-",
@@ -4325,6 +4342,28 @@
      {
       "need": "period_total",
       "ref": "m-1"
+     }
+    ]
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--a-packet-with-no-invocations",
+   "suite": "core",
+   "source": "vectors/must-reject/a-packet-with-no-invocations.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "e2a1e59494233678b2dddd41db0f79cf26db9b61e136492ea1df2930b47d499e",
+   "stated": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "blame": null,
+    "gaps": [
+     {
+      "need": "invocation",
+      "ref": "-"
      }
     ]
    },
@@ -7950,6 +7989,23 @@
    "source": "vectors/must-reject/delegation-raises-the-per-call-limit.json",
    "keys": "vectors/keys.json",
    "record_sha256": "05a64db2653cb9c587f865cc11b3f39dcafdefb4dba5ccc3654f13e18b20969b",
+   "stated": {
+    "outcome": "violated",
+    "invariant": "I1",
+    "blame": "delegator",
+    "gaps": []
+   },
+   "expected": {
+    "state": "released",
+    "named": "PASS"
+   }
+  },
+  {
+   "name": "core--must-reject--delegation-raises-the-per-effect-limit",
+   "suite": "core",
+   "source": "vectors/must-reject/delegation-raises-the-per-effect-limit.json",
+   "keys": "vectors/keys.json",
+   "record_sha256": "6e124f2ce0064fc193f7a0544208c6c80cd9be197716c1d3a383fda767d45e03",
    "stated": {
     "outcome": "violated",
     "invariant": "I1",

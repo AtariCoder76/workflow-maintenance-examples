@@ -5,6 +5,14 @@ Specification drafts, conformance-suite versions and package versions are listed
 
 
 
+## Two spec-text gaps from the automotive cases (suite v0.3.43, unreleased)
+
+Running the in-car cases of `interop/automotive` (stafordtituss/amep#233) against both reference verifiers gave two results the specification text didn't say. Both verifiers already agreed, and their answer was the safer one, so neither verifier changes: the spec gets the text, and the suite gets vectors that pin it. The expected results were committed first, in `interop/automotive-spec-gaps` (cases A1, A2, B1 and B2).
+
+- **Spec 7.1 rule 10: `per_effect`.** The rule listed `per_call` and `per_period`, but both verifiers also compare `per_effect` for the same `unit` and `actions`: a delegation that raises it is `violated` (I1), blamed on the delegator ("per-effect limit raised"). Automotive case c3.
+- **Spec 10.5: a packet with no invocations.** An evaluation that gives no results is `unresolved` (I7), gap `{need: "invocation", ref: "-"}`: a packet that records no call establishes nothing about any action, and missing evidence is never permission (P4). Its records still update carried state (10.7), so a withdrawal synced on its own is carried to the next packet. Automotive sequence e6, step 1.
+- **Suite v0.3.43:** 930 core vectors (229 positive, 701 must-reject), 3 new over v0.3.42 (`delegation-raises-the-per-effect-limit`, `delegation-lowers-the-per-effect-limit`, `a-packet-with-no-invocations`), and 1 new cross-packet sequence (11 in all), a packet with no invocations that still carries its verified withdrawal. No existing outcome, deciding invariant or core source changes.
+
 ## Three approval gaps from the HAP v2 vectors (suite v0.3.42, unreleased)
 
 Writing AMEP's readings of CoSAI WS4's HAP v2 vectors (`interop/cosai-hap-v2`, cosai-oasis/ws4-secure-design-agentic-systems#410, SangHyun Hwang's human-approval vectors) turned up three things AMEP couldn't say. The expected results were committed first, in `interop/approval-gaps-from-hap` (cases a01 to a14, b01 to b07, c01 to c07).
