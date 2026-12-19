@@ -57,3 +57,15 @@ Each row's full reasoning is in `expected.json`.
 - **HAP-007 step 1, the forged withdrawal.** The HAP rule ignores a withdrawal that doesn't verify. AMEP returns `unresolved`, the same as for an unverifiable revocation (Section 5.12 rule 2): a signature that fails may be a real withdrawal that was mangled in transit, so it can't be safely ignored.
 - **HAP-006, the unsigned revocation view.** The vector's revocation is the gateway's own view, not a signed record. AMEP asks for the signed revocation, and gives the HAP rule's answer (`violated`, I6) once it has it.
 - **HAP-001, no approval.** AMEP says `violated`, not `unresolved`, because the call cites no approval, and no further record could supply one.
+
+## After v0.3.42 (#232)
+
+The three gaps these vectors turned up are fixed in suite v0.3.42 (#232). The readings above are the ones committed before that change, and they stay as the record of what AMEP said at 3ad0bc8. Under v0.3.42 these rows change:
+
+| Case | Step | Before (3ad0bc8) | After (v0.3.42) | Rule |
+|---|---|---|---|---|
+| HAP-005 | 1–4 | preserved | **violated** (I8), agent | `max_total_units` now maps to the approval's `max_total: {amount: 370000, unit, period}`, over the chain's per-period limit. At step 1 the total reaches 400000 (Section 5.10.3) |
+| HAP-007 | 1 | unresolved (I7), `revocation_signature` | **violated** (I8), agent, when step 1 is read with step 0's carried state | `wd-007` verified at step 0 is carried in `approvals_withdrawn` (Section 10.7), and a verified withdrawal decides before an unverifiable one (Section 5.10.2). Read on its own, step 1 is unchanged |
+| HAP-009 | 0, two operators | violated (I8) | **unresolved** (I8), `ordering` | the approval's window is now judged on two clocks, as 5.12.3 judges nodes. 60 s past expiry rests on the default bound, within its reach |
+
+The one-clock reading of HAP-009 and every other row is unchanged. The HAP rule's `max_total_units` and AMEP's `max_total` now line up; AMEP also has `shown_total`, which records the total the approver was shown and blames the host when it understated what had already been spent.
