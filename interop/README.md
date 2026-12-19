@@ -30,6 +30,11 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | [tau2-bench](tau2-bench/) | AMEP as a second grader beside τ²-bench (retail): 457 traces from the 114 tasks' gold calls, run in τ²-bench's own environment and graded by its own evaluator. The two disagree on 239: τ²-bench passes another customer's address changed and changed back (114) and a refund recorded only in the agent's own log (105); AMEP passes the right cancellation with the wrong reason (18). Expectations committed before the run; both verifiers agree. | benchmark data (synthetic customers) |
 | [finos-aigf](finos-aigf/MAPPING.md) | FINOS AI Governance Framework agentic risks and mitigations, with a family-office case | synthetic |
 
+### Automotive
+| Example | What it shows | Data |
+|---|---|---|
+| [automotive](automotive/) | In-car agents, in 37 packets and two sequences. Covers a voice fuel payment under a trip budget, including a confirmation replayed at another station, one signed by the car's own screen, and receipts from the car or the station alone. Covers a weekly charging ceiling with an approval's `max_total` and the total the screen showed (`shown_total`), and fleet to driver to agent delegation. An offline car and a revocation from the phone are checked on two clocks. OTA consent is bound to the exact package and the filed scope, and robotaxi remote-assistance advice needs standing and a time limit. Vehicle state is named with COVESA VSS v6.1 paths, and a short [white paper](automotive/WHITEPAPER.md) is for automotive readers. Expectations were committed before the run, and both verifiers agree. | synthetic |
+
 ### Software development and coding agents
 | Example | What it shows | Data |
 |---|---|---|
@@ -71,6 +76,7 @@ Each entry says whether its data is **synthetic** (constructed for the example),
 | OpenTelemetry GenAI | [otel-genai/MAPPING.md](otel-genai/MAPPING.md) |
 | Model Context Protocol | [histor](histor/), and the MCP binding in [`spec/bindings/mcp.md`](../spec/bindings/mcp.md) |
 | Agent2Agent (A2A) | [a2a-open-task](a2a-open-task/): one attempt over while the Task stays open (`TASK_STATE_AUTH_REQUIRED`), from Oleg Frolenko's question on a2aproject/A2A#2585 |
+| COVESA (VSS, In-Vehicle Payments), UNECE R156 and GB 44496, MIIT/SAMR OTA filing | [automotive](automotive/): VSS v6.1 signal paths, and a mapping that marks what wasn't verified. AMEP makes no vehicle or process compliant |
 | Film and TV production (SAG-AFTRA 2026, Netflix AI guidance) | [media-consent](media-consent/): a performer's digital-replica consent scope, delegated to a vendor's AI agent and checked from signed evidence |
 
 ## Other evidence formats
