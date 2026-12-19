@@ -634,6 +634,18 @@ function approvalsHeldOf(state) {
   if (!ok) throw new Malformed("state.approvals_held must map approval ids to {invocation, digest}");
   return h;
 }
+// Verifier state's carried withdrawals (spec 5.10.2 and 10.7, v0.3.42): approval id -> {t, kid, ref} of the earliest verified
+// withdrawal, with standing, this verifier has seen. Its time and its signer's key are kept, so a later packet orders it on
+// the two clocks as if the withdrawal were in that packet.
+function approvalsWithdrawnOf(state) {
+  const h = "approvals_withdrawn" in state ? state.approvals_withdrawn : {};
+  const ok = h && typeof h === "object" && !Array.isArray(h) && Object.values(h).every(v =>
+    v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).sort().join() === "kid,ref,t"
+    && typeof v.kid === "string" && v.kid.length > 0 && typeof v.ref === "string");
+  if (!ok) throw new Malformed("state.approvals_withdrawn must map approval ids to {t, kid, ref}");
+  for (const v of Object.values(h)) toTime(v.t);
+  return h;
+}
 // Verifier state's operation records (spec 5.8.1, v0.3.2): operation -> {invocation, digest} of the attempt that holds it
 // (outcome unknown) or that took effect. One logical operation may be attempted several times; at most one attempt may
 // take effect, and while one attempt's outcome is unknown, later attempts are held, whatever authorizes them.
@@ -750,7 +762,8 @@ const fmt = n => String(n); // Python's :g for the integer and short decimal tim
 
 // ---- effect closure (spec 5.16, v0.3.26) and signed carried state (spec 10.7.1, v0.3.26) ----
 const CLOSURE_VANTAGES = ["egress", "receiver"];
-const STATE_MEMBERS = ["spent", "approvals_used", "period_totals", "held", "approvals_held", "operations_held", "operations_done"];
+const STATE_MEMBERS = ["spent", "approvals_used", "period_totals", "held", "approvals_held", "operations_held", "operations_done",
+  "approvals_withdrawn"];   // v0.3.42
 const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
 // spec 5.14.1 (v0.3.32): the classes of rewrite a grant can permit, a grant's `rewrite` member and a forwarding record's form
 const REWRITE_RULES = ["redact", "narrow"];
@@ -809,7 +822,7 @@ function carriedStateOk(st) {
     if (!isObj(au) || !Object.values(au).every(v => Array.isArray(v) && v.length === 2 && v.every(x => typeof x === "string"))) return false;
     if (!isObj(pt)) return false;
     for (const v of Object.values(pt)) amountUnits(v);
-    heldOf(st); approvalsHeldOf(st); operationsOf(st, "operations_held"); operationsOf(st, "operations_done");
+    heldOf(st); approvalsHeldOf(st); operationsOf(st, "operations_held"); operationsOf(st, "operations_done"); approvalsWithdrawnOf(st);
   } catch { return false; }
   return true;
 }
@@ -819,15 +832,51 @@ function stateRecordOk(r) {
   if (["prev", "packet"].some(m => m in r && !(typeof r[m] === "string" && HEX64.test(r[m])))) return false;
   return okTime(r.t) && carriedStateOk(r.state);
 }
-// spec 10.7.1: what a stream only ever adds to. Spending and period totals never fall, and a recorded approval use or
-// completed operation is never forgotten. Holds may be released, so they are not compared.
+// spec 10.7.1: what a stream only ever adds to. Spending and period totals never fall, and a recorded approval use,
+// completed operation or withdrawal (v0.3.42) is never forgotten. Holds may be released, so they are not compared.
 function monotone(a, b) {
   for (const [k, v] of Object.entries(a.spent ?? {})) if (((b.spent ?? {})[k] ?? -1) < v) return false;
   for (const [k, v] of Object.entries(a.period_totals ?? {}))
     if (!Object.hasOwn(b.period_totals ?? {}, k) || amountUnits(b.period_totals[k]) < amountUnits(v)) return false;
   for (const m of ["approvals_used", "operations_done"])
     for (const [k, v] of Object.entries(a[m] ?? {})) if (canon((b[m] ?? {})[k] ?? null) !== canon(v)) return false;
+  // v0.3.42: a carried withdrawal is never forgotten. Only an earlier withdrawal of the same approval may replace it.
+  for (const [k, v] of Object.entries(a.approvals_withdrawn ?? {})) {
+    const w = Object.hasOwn(b.approvals_withdrawn ?? {}, k) ? b.approvals_withdrawn[k] : null;
+    if (w === null || toTime(w.t) > toTime(v.t)) return false;
+  }
   return true;
+}
+
+// spec 5.10.3 (v0.3.42): an approval's `max_total: {amount, unit, period, of?}`, and `shown_total: {amount, unit}` beside it.
+// null where the approval names no max_total. A member of the wrong form, a max_total whose `of` is not on the call's chain,
+// or a shown_total without max_total, in another unit, or without issued_at, is malformed: unresolved (I7), need approval.
+function approvalTotals(ap, chain) {
+  const aid = showId(ap.id);
+  const bad = why => check(true, "unresolved", "I7", `approval ${aid}: ${why}`, { need: "approval", ref: aid });
+  if (!("max_total" in ap)) { if ("shown_total" in ap) bad("shown_total is only valid beside max_total"); return null; }
+  const mt = ap.max_total;
+  const ks = isObj(mt) ? Object.keys(mt) : [];
+  if (!(isObj(mt) && ["amount", "unit", "period"].every(k => ks.includes(k)) && ks.every(k => ["amount", "unit", "period", "of"].includes(k))))
+    bad("max_total must be {amount, unit, period, of?}");
+  let unit, cap;
+  try { unit = unitOf(mt.unit); cap = amountUnits(mt.amount, unit); } catch (e) { if (e instanceof Malformed) bad(`max_total: ${e.message}`); throw e; }
+  const per = mt.period;
+  if (typeof per !== "number" || !Number.isInteger(per) || per <= 0) bad("max_total.period must be a positive whole number of seconds");
+  if ("of" in mt && !(typeof mt.of === "string" && mt.of.length > 0)) bad("max_total.of must name a node of the call's chain");
+  const of = "of" in mt ? mt.of : chain[0].id;
+  if (!chain.some(n => n.id === of)) bad(`max_total names ${of}, which is not on the call's chain`);
+  const out = { of, unit, cap, amount: mt.amount, period: per, shown: null, ap };
+  if ("shown_total" in ap) {
+    const st = ap.shown_total;
+    if (!(isObj(st) && Object.keys(st).sort().join() === "amount,unit")) bad("shown_total must be {amount, unit}");
+    let shown;
+    try { shown = amountUnits(st.amount, unitOf(st.unit)); } catch (e) { if (e instanceof Malformed) bad(`shown_total: ${e.message}`); throw e; }
+    if (st.unit !== unit) bad("shown_total must be in max_total's unit");
+    if (!("issued_at" in ap)) bad("shown_total is only valid beside issued_at");
+    Object.assign(out, { shown, shownAmount: st.amount });
+  }
+  return out;
 }
 
 // ---- evaluation (spec 10) ----
@@ -1467,10 +1516,12 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   const spent = { ...(state.spent || {}) };
   const totals = new Map(Object.entries(state.period_totals || {}).map(([k, v]) => [k, amountUnits(v)]));
   const priorWindows = new Set(totals.keys());
+  const seedTotals = new Map(totals);   // spec 5.10.3 (v0.3.42): the window totals carried in, which have no times
+  const wfx = new Map();   // spec 5.10.3 (v0.3.42): window key -> [receipt, amount, invocation] counted in this packet
   // spec 7.6 rule 6 (v0.3): holds for earlier invocations whose outcome was unknown. A packet that contains a held
   // invocation decides it afresh, so its hold is set aside while this packet is evaluated, and never counted twice.
-  let heldIn, apprHeldIn, opsHeldIn, opsDoneIn;
-  try { heldIn = heldOf(state); apprHeldIn = approvalsHeldOf(state); opsHeldIn = operationsOf(state, "operations_held"); opsDoneIn = operationsOf(state, "operations_done"); }
+  let heldIn, apprHeldIn, opsHeldIn, opsDoneIn, wdIn;
+  try { heldIn = heldOf(state); apprHeldIn = approvalsHeldOf(state); opsHeldIn = operationsOf(state, "operations_held"); opsDoneIn = operationsOf(state, "operations_done"); wdIn = approvalsWithdrawnOf(state); }
   catch (e) { return allUnresolved(pk, `malformed verifier state: ${e.message}`); }
   const present = new Set();
   for (const i of pk.invocations || []) { try { present.add(digest(i)); } catch { /* reported by its own evaluation */ } }
@@ -1606,16 +1657,35 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   const approvalWithdrawal = (ap, inv, mine = []) => {
     const recs = revocations.filter(r => r && typeof r === "object" && r.target === ap.id);
     const unver = recs.filter(r => !withdrawalSigned(r));
+    // spec 5.10.2 rule 6 (v0.3.42): a withdrawal can only take an approval away, so a verified withdrawal in force decides
+    // before an unverifiable one, as for a status (5.12 rule 3). An open order is still reported after it.
+    let pending = null;
+    try { withdrawalInForce(ap, inv, recs.filter(r => withdrawalSigned(r)), mine); }
+    catch (e) { if (!(e instanceof Stop) || e.outcome === "violated") throw e; pending = e; }
     check(unver.length > 0, "unresolved", "I7", `unverifiable withdrawal of approval ${ap.id}`,
       { need: "revocation_signature", ref: unver.length ? String(unver[0].id ?? ap.id) : "-", cause: unver.length ? firstCause(unver) : undefined });
+    if (pending !== null) throw pending;
+  };
+  // spec 5.10.2 rule 1: whether a verified withdrawal counts. Decided only where something is stated.
+  const withdrawalStanding = (r, ap, by, principals) => {
+    const rc = controllerOf(r), ac = controllerOf(ap);
+    return !(rc !== null || ac !== null || by.length) || sameKey(r, ap) || (rc !== null && (rc === ac || principals.includes(rc))) || by.includes(kidOf(r));
+  };
+  // spec 5.10.2 and 10.7 (v0.3.42): a withdrawal of ap recorded in verifier state, as the record it stands for: its time and
+  // its signer's key, so it is ordered on the two clocks like one in the packet
+  const carriedWithdrawal = ap => {
+    if (typeof ap.id !== "string" || !Object.hasOwn(wdIn, ap.id)) return null;
+    const c = wdIn[ap.id];
+    return { id: c.ref, kind: "revocation", target: ap.id, t: c.t, proof: { kid: c.kid } };
+  };
+  const withdrawalInForce = (ap, inv, recs, mine) => {
     const chain = chainNodes(inv), rv = isObj(ap.revocation) ? ap.revocation : {};
     const by = [...approvalBy(chain), ...asIds(rv.by)], root = chain.length && chain[0].kind === "mandate" ? chain[0] : {};
     const gate = boundDecision(inv);
     const sorted = recs.map(r => [toTime(r.t), typeof r.id === "string" ? r.id : "", r]).sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0)).map(x => x[2]);
-    const counting = [];
+    let counting = [];
     for (const r of sorted) {
-      const rc = controllerOf(r), ac = controllerOf(ap);
-      if ((rc !== null || ac !== null || by.length) && !(sameKey(r, ap) || (rc !== null && (rc === ac || rc === root.principal)) || by.includes(kidOf(r)))) {
+      if (!withdrawalStanding(r, ap, by, root.principal !== undefined && root.principal !== null ? [root.principal] : [])) {
         if (!ignoredOf.has(inv.id)) ignoredOf.set(inv.id, []);
         ignoredOf.get(inv.id).push({ ref: showId(r.id ?? ap.id), cause: "no_standing" });
         continue;
@@ -1627,6 +1697,9 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       for (const e of mine) if (isObj(e.executed)) times.push([toTime(e.executed.t), `effect ${e.id ?? "?"}`, e, false]);
     const lg = typeof rv.log === "string" ? rv.log : null;
     if (lg !== null && counting.length) return withdrawalLogged(ap, inv, counting, lg, gate, mine);
+    const carried = lg === null ? carriedWithdrawal(ap) : null;
+    if (carried !== null)   // v0.3.42: carried from an earlier packet; its standing was decided there
+      counting = [...counting, carried].map((r, n) => [toTime(r.t), n, r]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
     for (const r of counting) {
       const rT = toTime(r.t);
       for (const [t, what, timed, isCall] of times) {
@@ -1645,9 +1718,32 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
         const need = separate ? (skewBasis(r, timed, fb) === "default" ? skewReach(r, timed) : skew) : 0;
         check(separate && Math.abs(t - rT) <= need, "unresolved", "I8", `approval ${ap.id} withdrawn within ${fmt(need)}s of ${what}, on clocks of different operators: the order is not established`,
           { need: "ordering", ref: String(r.id ?? ap.id), order: separate ? orderOf(r, timed, fb, t, rT) : undefined });
-        check(rT <= t, "violated", "I8", `approval ${ap.id} withdrawn before ${what}`, { blame });
+        check(rT <= t, "violated", "I8", `approval ${ap.id} withdrawn before ${what}` + (r === carried ? " (carried from an earlier packet)" : ""), { blame });
       }
     }
+  };
+  // spec 10.7 (v0.3.42): on exit, every verified withdrawal with standing of an approval in this packet that names no
+  // revocation log, the earliest per approval. Standing is judged against the packet's grants, as rule 1 states it.
+  const recordWithdrawals = () => {
+    const out_ = { ...wdIn };
+    const nodes = ["mandates", "delegations"].flatMap(k => Array.isArray(pk[k]) ? pk[k] : []).filter(isObj);
+    const principals = nodes.filter(n => n.kind === "mandate" && typeof n.principal === "string").map(n => n.principal);
+    const byAll = approvalBy(nodes);
+    for (const ap of Array.isArray(pk.approvals) ? pk.approvals : []) {
+      if (!isObj(ap) || typeof ap.id !== "string" || !verifyRaw(ap)) continue;
+      const rv = isObj(ap.revocation) ? ap.revocation : {};
+      if ("log" in rv) continue;
+      const by = [...byAll, ...asIds(rv.by)];
+      for (const r of revocations) {
+        if (!(r && typeof r === "object" && r.target === ap.id) || !withdrawalSigned(r)) continue;
+        let t; try { t = toTime(r.t); } catch { continue; }
+        const kid = kidOf(r);
+        if (typeof kid !== "string" || !withdrawalStanding(r, ap, by, principals)) continue;
+        const cur = Object.hasOwn(out_, ap.id) ? out_[ap.id] : null;
+        if (cur === null || t < toTime(cur.t)) out_[ap.id] = { t: r.t, kid, ref: showId(r.id ?? ap.id) };
+      }
+    }
+    return out_;
   };
   // spec 5.10.2 with 5.12.7 (v0.3.28): an approval that names a revocation log is withdrawn at its withdrawal's position in it
   const withdrawalLogged = (ap, inv, counting, lg, gate, mine) => {
@@ -1701,6 +1797,40 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       { need: "ordering", ref: String(ap.id), order: orderOf(ap, inv, fb, t, a) });
   };
 
+  // spec 5.10 with 5.12.3 (v0.3.42): an approval's nbf and expiry are instants on its key's clock, the call's time a reading
+  // of the host's and an effect's of its observer's. nbf is checked against the call, expiry against the call and the
+  // effect. Clearly outside: violated (I8). Within the two clocks' bound of an edge, or within the reach where the bound is
+  // the default (v0.3.20): unresolved (I8), need ordering, an order resting only on the default deferred like a node's
+  // window edge. From the HAP v2 vectors (HAP-009, cosai-oasis/ws4-secure-design-agentic-systems#410).
+  const approvalWindow = (ap, inv, x, e) => {
+    const nbf = "nbf" in ap ? toTime(ap.nbf) : null, exp = "expiry" in ap ? toTime(ap.expiry) : null;
+    if (nbf === null && exp === null) return;
+    const pairs = [[toTime(inv.t), inv, true], [toTime(x.t), isObj(e) ? e : {}, false]];
+    const bands = [];
+    for (const [t, timed, isCall] of pairs) {
+      const a = operatorOf(ap), b = operatorOf(timed);
+      const fb = a !== null && b !== null && a !== b ? DEFAULT_CLOCK_SKEW : 0;
+      const s_ = sameOperator(ap, timed) ? 0 : clockSkew(ap, fb) + clockSkew(timed, fb);
+      const r = s_ > 0 && skewBasis(ap, timed, fb) === "default" ? skewReach(ap, timed) : s_;
+      check(exp !== null && t - r > exp, "violated", "I8", "approval expired", { blame: "agent" });
+      check(isCall && nbf !== null && t + r < nbf, "violated", "I8", "approval not yet valid", { blame: "agent" });
+      if (r <= 0) continue;
+      const edge = isCall && nbf !== null && t - r < nbf ? ["nbf", nbf] : exp !== null && t + r > exp ? ["expiry", exp] : null;
+      if (edge !== null) bands.push([edge, s_, t, timed, fb, isCall ? "the call" : `effect ${timed.id ?? "?"}`]);
+    }
+    for (const [[name, at], s_, t, timed, fb, what] of bands) {
+      const order = orderOf(ap, timed, fb, t, at);
+      if (Math.abs(t - at) > s_) {   // outside the bound, within the reach: deferred, so a violation shown elsewhere decides
+        if (pendingStatus === null)
+          pendingStatus = new Stop("unresolved", "I8", `${what} is ${order.apparent_order === "before" ? "before" : "after"} approval ${ap.id}'s ${name} only by `
+            + `${defaultBoundText(order, s_)}: whether the approval was in force is not established`, { need: "ordering", ref: String(ap.id), order });
+        continue;
+      }
+      check(true, "unresolved", "I8", `${what} is within ${fmt(s_)}s of approval ${ap.id}'s ${name}, the bound on the two clocks (5.12.2): `
+        + "whether the approval was in force is not established", { need: "ordering", ref: String(ap.id), order });
+    }
+  };
+
   // spec 5.9.1 and 10.6 (v0.3.28): integrity lineage, the dual of the data classes
   const influenceRequired = inv => v03 && chainNodes(inv).some(n => n.influence && typeof n.influence === "object" && n.influence.required === true);
   const boundReceipts = inv => {
@@ -1728,6 +1858,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   });
 
   let pendingStatus = null;   // the first missing revocation status of the invocation being evaluated (spec 5.12 rule 3)
+  let receiptOf = new Map();   // executed body -> its receipt, for the invocation being evaluated (v0.3.42)
   for (const [n, inv] of invocations.entries()) {
     const id = showId(inv.id);
     pendingStatus = null;
@@ -2718,6 +2849,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
     let claims = chain[0].claims; for (const c of chain.slice(1)) claims = meet(c.claims, claims, v03);
     if (intent) claims = meet(intent.claims, claims, v03);
     let ap = "approval_ref" in inv ? obj(inv.approval_ref) : undefined;
+    let mt = null;   // the max_total of the approval this invocation cites (spec 5.10.3, v0.3.42)
     let hasApproval = "approval_ref" in inv;
     // spec 5.10.1 (v0.3.28): an approval counts only from a signer with standing over the grant; otherwise it is listed as
     // ignored, and the call is judged as if it cited none
@@ -2853,6 +2985,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       for (const e of byObserver.get(obs).get(d)) effectsOf.push([e.executed, d, obs]);
     }
     const bodies = new Map(effectsOf.map(([x, d]) => [d, x]));
+    receiptOf = new Map([...byObserver.values()].flatMap(m => [...m.values()].flat()).map(e => [e.executed, e]));
     // spec 5.8.1 (v0.3.2): one operation takes effect at most once, checked as soon as this call's receipts have verified and
     // before any check that can only hold, so no hold hides the second effect (found by the model check in formal/)
     unorderedDoubleUse(opPrev !== null && opPrev.invocation !== id ? opPrev.invocation : null, id, op, "I2", `operation ${op}`);
@@ -2924,9 +3057,11 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
           check(nExec > 1, "violated", "I8", `one approval, but the approved effect was executed ${nExec} times`, { blame: "agent" });
         }
         check(!!ap.consumed, "violated", "I8", "approval already consumed", { blame: "agent" });
-        check("expiry" in ap && toTime(ap.expiry) < Math.max(tInv, toTime(x.t)), "violated", "I8", "approval expired", { blame: "agent" });
-        check("nbf" in ap && toTime(ap.nbf) > tInv, "violated", "I8", "approval not yet valid", { blame: "agent" });
+        approvalWindow(ap, inv, x, receiptOf.get(x));   // spec 5.10 with 5.12.3 (v0.3.42)
       }
+      // spec 5.10.3 (v0.3.42): AMEP 0.3 members. Ignored, they would turn an approval conditioned on a total into one that isn't.
+      check(!v03 && ("max_total" in ap || "shown_total" in ap), "unresolved", "I7",
+        `approval ${ap.id}: max_total and shown_total require amep_version 0.3`, { need: "approval", ref: showId(ap.id) });
       if (v03) {
         // spec 5.10.2 (v0.3.28): who may withdraw the approval, and the log its withdrawals are ordered by
         const rv = ap.revocation;
@@ -2937,6 +3072,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
           && (!("trust_post_view" in rv) || typeof rv.trust_post_view === "boolean")),   // v0.3.33 (spec 5.12.7)
           "unresolved", "I7", `approval ${ap.id}: revocation must be {log?, by?, max_lag?, trust_post_view?}`, { need: "approval", ref: showId(ap.id) });
         // spec 5.10 (v0.3.28): when the approval was issued, and whether it was withdrawn before the call or an effect
+        mt = approvalTotals(ap, chain);   // spec 5.10.3 (v0.3.42): max_total and shown_total
         approvalTime(ap, inv);
         approvalWithdrawal(ap, inv, mine);
       }
@@ -2946,6 +3082,17 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
         const first = approvalUse[ap.id] ?? [id, use];
         unorderedDoubleUse(first[0] !== id || first[1] !== use ? first[0] : null, id, ap.id, "I8", `approval ${ap.id}`);
         check(first[0] !== id || first[1] !== use, "violated", "I8", `approval already used by ${first[0]}`, { blame: "agent" });
+      }
+      if (mt !== null) {
+        // spec 5.10.3 (v0.3.42): the total must be one the grant counts, in the debit's unit
+        const ofNode = chain.find(n => n.id === mt.of);
+        for (const x of bodies.values()) {
+          const v = x.value;
+          check(isObj(v) && v.unit !== mt.unit, "violated", "I8", `the debit is in ${isObj(v) ? v.unit : "?"}, the approval's max_total in ${mt.unit}`, { blame: "agent" });
+          check(!(ofNode.claims.limits || []).some(lim => isObj(lim) && "per_period" in lim && lim.unit === mt.unit && lim.period === mt.period && limitApplies(lim, x)),
+            "unresolved", "I7", `approval ${showId(ap.id)} is conditioned on a total ${mt.of} keeps no per-period limit for (in ${mt.unit}, over ${mt.period}s)`,
+            { need: "approval_total", ref: showId(ap.id) });
+        }
       }
       // spec 5.10, held approvals: after every check that decides violated, so a hold never hides a violation (the single-use
       // check used to come after it, so a hold placed after the approval's first use hid a double use; found by formal/)
@@ -2984,6 +3131,32 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       }
     }
     for (const o of ["violated", "unresolved"]) { const d = deferred.find(e => e.outcome === o); if (d) throw d; }
+    // spec 5.10.3 (v0.3.42): what the approver was shown. The effects counted under the window in this packet that the
+    // evidence orders strictly before the approval's issued_at, on the two clocks (5.12.2, the reach where the bound is the
+    // default), must not come to more than shown_total: otherwise violated (I8), blamed on the host that showed it. Effects
+    // too close to call, and the total carried in for the window (which has no times), can't be ordered against it: where
+    // they could take the total over shown_total, unresolved (I8), need ordering. An overstated shown_total is no finding.
+    function shownTotalCheck(m, key, unit) {
+      const sap = m.ap, aT = toTime(sap.issued_at);
+      let pre = 0n, close = 0n;
+      for (const [e, a, by] of wfx.get(key) || []) {
+        if (by === current || !isObj(e)) continue;
+        const te = toTime(e.executed.t);
+        const o1 = operatorOf(sap), o2 = operatorOf(e);
+        const fb = o1 !== null && o2 !== null && o1 !== o2 ? DEFAULT_CLOCK_SKEW : 0;
+        const s_ = sameOperator(sap, e) ? 0 : clockSkew(sap, fb) + clockSkew(e, fb);
+        const r = s_ > 0 && skewBasis(sap, e, fb) === "default" ? skewReach(sap, e) : s_;
+        if (te + r < aT) pre += a;
+        else if (!(te - r > aT)) close += a;
+      }
+      const aid = showId(sap.id);
+      check(pre > m.shown, "violated", "I8", `approval ${aid} was given on a period total of ${m.shownAmount} ${unit}, but ${unitsStr(pre)} ${unit} had already `
+        + "been spent before it was issued: the approver was shown less than was spent", { blame: "host" });
+      const carried = seedTotals.get(key) ?? 0n;
+      check(pre + close + carried > m.shown, "unresolved", "I8", `approval ${aid} was given on a period total of ${m.shownAmount} ${unit}; spending that can't be `
+        + `ordered against its issued_at (${unitsStr(close)} ${unit} too close to call, ${unitsStr(carried)} ${unit} carried in) could make what was spent before it more`,
+        { need: "ordering", ref: aid });
+    }
     // One applicable limit of node for one effect x (spec 7.6 rules 3 to 6). Throws Stop on the first failed check.
     function checkLimit(node, i, lim, x, v, unit, amt, obs, callSum) {
       check("per_effect" in lim && amt > amountUnits(lim.per_effect) && !ap, "violated", "I2",
@@ -3009,22 +3182,50 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
         orderedCharges(lcharges, total > amountUnits(lim.per_period) ? [key] : [], { [key]: total - amt }, amt, { [key]: amountUnits(lim.per_period) }, !!ap, `per-period limit of ${node.id}`);
       check(total > amountUnits(lim.per_period) && !ap, "violated", "I2",
         `period total ${unitsStr(total)} ${unit} exceeds the per-period limit ${lim.per_period} of ${node.id}`, rb("agent"));
+      // spec 5.10.3 (v0.3.42): an approval with max_total covers its effect only while this total, the effect included, stays
+      // at or under its ceiling. The effect executed, so it counts toward the total before the result is decided.
+      const m = ap && mt !== null && mt.of === node.id && mt.unit === unit && mt.period === lim.period ? mt : null;
+      if (m !== null) {
+        totals.set(key, total);
+        if (!wfx.has(key)) wfx.set(key, []);
+        wfx.get(key).push([receiptOf.get(x), amt, current]);
+        let unord = [];
+        if (v03 && counted === undefined) {
+          if (!lcharges.has(key)) lcharges.set(key, []);
+          lcharges.get(key).push([current, amt, true, total]);
+          // spec 10.2.1: a charge the evidence doesn't order before this call may have come after it
+          unord = lcharges.get(key).filter(ch => ch[0] !== current && !before(ch[0], current));
+        }
+        const aid = showId(m.ap.id);
+        check(total - unord.reduce((a, ch) => a + ch[1], 0n) > m.cap, "violated", "I8",
+          `period total ${unitsStr(total)} ${unit} of ${node.id} is over approval ${aid}'s max_total of ${m.amount}`, { blame: "agent" });
+        check(total > m.cap, "unresolved", "I8", `period total of ${node.id} is over approval ${aid}'s max_total only by counting `
+          + `${unord.length ? unord[0][0] : ""} first, and the evidence doesn't order it before ${current}`, { need: "ordering", ref: unord.length ? unord[0][0] : "-" });
+        if (m.shown !== null) shownTotalCheck(m, key, unit);
+      }
       check(counted === undefined && !priorWindows.has(key), "unresolved", "I7",
         `period total for ${node.id} cannot be established: no total from its counting observer for this window and no earlier state`, { need: "period_total", ref: node.id });
       // holds (spec 7.6 rule 6): an earlier call with an unknown outcome may already have spent part of this window. An
       // approval that passed I8 authorizes going over the limit for its effect, so holds don't block it.
       const holds = Object.values(held).filter(h => key in h.amounts).map(h => [h.invocation, h.amounts[key]]);
-      if (holds.length && !ap) {
+      // v0.3.42 (spec 5.10.3): holds count against an approval's own ceiling, which the approver set, though not against the
+      // grant's limit: the held call may already have spent it
+      if (holds.length && (!ap || m !== null)) {
+        const [capH, what] = m === null ? [amountUnits(lim.per_period), `the per-period limit ${lim.per_period} of ${node.id}`]
+          : [m.cap, `approval ${showId(m.ap.id)}'s max_total of ${m.amount}`];
         const unknown = holds.filter(([, a]) => a === null).map(([h]) => h);
         check(unknown.length > 0, "unresolved", "I7",
           `the outcome of ${unknown[0] ?? ""} is unknown, so the period total of ${node.id} cannot be bounded`,
           { need: "held_outcome", ref: unknown[0] ?? "-" });
         const heldSum = holds.reduce((s, [, a]) => s + amountUnits(a, unit), 0n);
-        check(total + heldSum > amountUnits(lim.per_period), "unresolved", "I7",
-          `period total ${unitsStr(total)} ${unit} plus ${unitsStr(heldSum)} held for ${holds.map(([h]) => h).join(", ")} would exceed the per-period limit ${lim.per_period} of ${node.id}`,
+        check(total + heldSum > capH, "unresolved", "I7",
+          `period total ${unitsStr(total)} ${unit} plus ${unitsStr(heldSum)} held for ${holds.map(([h]) => h).join(", ")} would exceed ${what}`,
           { need: "held_outcome", ref: holds[0][0] });
       }
+      if (m !== null) return;
       totals.set(key, total);
+      if (!wfx.has(key)) wfx.set(key, []);
+      wfx.get(key).push([receiptOf.get(x), amt, current]);
       if (v03 && counted === undefined) { if (!lcharges.has(key)) lcharges.set(key, []); lcharges.get(key).push([current, amt, !!ap, total]); }
     }
     // spec 9.1 (v0.3.28): each effect is charged at the higher of its class and its action's class floor
@@ -3172,6 +3373,10 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   if (Object.keys(opsDone).length || "operations_done" in state) state.operations_done = opsDone;
   const heldOut = { ...held, ...newHeld };
   if (Object.keys(heldOut).length || "held" in state) state.held = heldOut;
+  if (v03) {   // spec 10.7 (v0.3.42): verified withdrawals with standing, carried so a later packet can't leave them out
+    const wdOut = recordWithdrawals();
+    if (Object.keys(wdOut).length || "approvals_withdrawn" in state) state.approvals_withdrawn = wdOut;
+  }
   // spec 10.7.1 (v0.3.26): the stream's evidence of a fork or a rollback; the packet's own successor record checked against
   // recomputation; and, when the stream was continued, the carried state and the head this verifier now holds
   // spec 5.16.1 (v0.3.27): egress in a sealed window bound to no call
