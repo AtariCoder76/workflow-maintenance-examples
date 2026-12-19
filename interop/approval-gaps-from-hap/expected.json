@@ -45,7 +45,11 @@
    "gap": "A",
    "what": "As a01, but there is no carried state for the window and no counting observer.",
    "today": {
-    "outcome": "preserved"
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "gaps": [
+     "period_total"
+    ]
    },
    "expected": {
     "outcome": "unresolved",
@@ -54,7 +58,7 @@
      "period_total"
     ]
    },
-   "why": "The approval is conditioned on a total nobody established. Today the approval lifts the limit and nothing asks for the total; with max_total it must be known, as in 7.6 rule 5."
+   "why": "The approval is conditioned on a total nobody established, so it must be known, as in 7.6 rule 5. (Today's result is the same: rule 5 already asks for the total of a window with no carried state and no counting observer, approval or not. Corrected when the vectors were generated; the first draft of this file said preserved.)"
   },
   {
    "id": "a05",
@@ -133,21 +137,19 @@
   {
    "id": "a10",
    "gap": "A",
-   "open_question": true,
-   "what": "As a02, but the approval also carries shown_total {amount 170000, unit UNT}: the period total the host showed the approver, signed into the approval, and issued_at. The evidence shows 170000 spent before issued_at.",
+   "what": "As a02, but the approval also carries shown_total {amount 170000, unit UNT}, the period total the host showed the approver, and issued_at. The packet carries earlier effects totalling 170000 that the evidence orders before issued_at, and no carried total.",
    "today": {
     "outcome": "preserved"
    },
    "expected": {
     "outcome": "preserved"
    },
-   "why": "What the approver was shown matches the record."
+   "why": "What the approver was shown matches what the packet shows was spent before the approval."
   },
   {
    "id": "a11",
    "gap": "A",
-   "open_question": true,
-   "what": "As a10, but the evidence shows 250000 spent before issued_at while shown_total says 170000.",
+   "what": "As a10, but the packet carries earlier effects totalling 250000 that the evidence orders before issued_at, while shown_total says 170000. max_total is 500000, so the ceiling itself holds (450000).",
    "today": {
     "outcome": "preserved"
    },
@@ -156,7 +158,51 @@
     "invariant": "I8",
     "blame": "host"
    },
-   "why": "The approver said yes to a picture that understated what had already been spent. The approval is only as good as what the approver was shown (the same point as UC-10 on aikr-trust#21), and the host that showed it is to blame, not the agent."
+   "why": "The approver said yes to a picture that understated what had already been spent. The approval is only as good as what the approver was shown (the same point as UC-10 on aikr-trust#21), so it doesn't cover the effect, and the host that showed it is to blame, not the agent."
+  },
+  {
+   "id": "a12",
+   "gap": "A",
+   "what": "shown_total 170000, a carried window total of 250000 from verifier state, and no earlier effects in the packet. max_total is 500000, so the ceiling itself holds (450000).",
+   "today": {
+    "outcome": "preserved"
+   },
+   "expected": {
+    "outcome": "unresolved",
+    "invariant": "I8",
+    "gaps": [
+     "ordering"
+    ]
+   },
+   "why": "Carried totals have no times, so they can't be ordered against issued_at. The approver may have been shown less than was spent, and the evidence can't say."
+  },
+  {
+   "id": "a13",
+   "gap": "A",
+   "what": "shown_total without issued_at.",
+   "today": {
+    "outcome": "preserved"
+   },
+   "expected": {
+    "outcome": "unresolved",
+    "invariant": "I7",
+    "gaps": [
+     "approval"
+    ]
+   },
+   "why": "Malformed: what the approver was shown can only be checked against the moment they were shown it."
+  },
+  {
+   "id": "a14",
+   "gap": "A",
+   "what": "An overstated shown_total: shown 300000, while the packet shows 170000 spent before issued_at.",
+   "today": {
+    "outcome": "preserved"
+   },
+   "expected": {
+    "outcome": "preserved"
+   },
+   "why": "An overstated total only made the approver more cautious, so it is never a finding."
   },
   {
    "id": "b01",

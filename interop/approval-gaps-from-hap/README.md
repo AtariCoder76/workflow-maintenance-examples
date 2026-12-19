@@ -16,7 +16,12 @@ Writing AMEP's readings of SangHyun Hwang's human-approval vectors for CoSAI WS4
 - If `unit` isn't the debit's unit, the result is `violated` (I8), because amounts are never converted (a08).
 - It is opt-in. An approval without `max_total` behaves as today (a03).
 
-**Open question (a10, a11): sign what the approver was shown.** The approver's yes rests on the total they saw. With `shown_total` (and `issued_at`) in the approval, a verifier could check that picture against the record. Suppose more had already been spent before `issued_at` than `shown_total` says. Then the approval rested on an understated total, and the host that showed it is blamed, not the agent. This puts into the approval itself the UC-10 point that an approval is only as good as what the approver was shown. The open part is how to count "spent before `issued_at`" on two clocks. The proposal is: only effects that Section 10.2.1 orders before the approval, so anything unordered stays out of the comparison.
+**Proposed: `shown_total` beside it (a10 to a14).** The approver's yes rests on the total they saw. `shown_total: { amount, unit }` is that total, signed into the approval. It is valid only beside `max_total` (same unit, and it is the total of the same limit) and beside `issued_at`. Otherwise the approval is malformed: `unresolved` (I7), need `approval` (a13).
+- Count the effects under that limit window whose receipts are in the packet and that the evidence orders strictly before `issued_at`, on the two clocks (Section 5.12.2, with the default-reach rule). If they come to more than `shown_total`, the approver was shown less than had already been spent, so the approval doesn't cover the effect: `violated` (I8), blamed on the host (a11).
+- Otherwise add the effects too close to `issued_at` to call, and the carried total for the window. Carried totals have no times, so they can't be ordered against `issued_at`. If that sum is more than `shown_total`, the result is `unresolved` (I8), need `ordering` (a12).
+- An overstated `shown_total` is never a finding: it only made the approver more cautious (a14).
+
+This puts into the approval itself the UC-10 point that an approval is only as good as what the approver was shown. A possible later strengthening is to sign a hash over the ordered list of effects counted so far (`prior_effects_head`), so that a packet missing one of them can't be read as matching.
 
 ## B. An approval's window on two clocks (HAP-009)
 
@@ -43,7 +48,7 @@ Writing AMEP's readings of SangHyun Hwang's human-approval vectors for CoSAI WS4
 
 **A.** The closest prior art is AP2's `payment.budget` on an open payment mandate (`max`, `currency`), where "the amount MUST be added to the accumulated total". Verifiable Intent draft 0.1, §4.5 `mandate.payment.budget`, is similar: it checks the "sum of all previously authorized" amounts against `max`. UK Open Banking VRP puts `PeriodicLimits` on the PSU's consent. In all three, the ceiling sits on the consent, and authorized amounts count, not settled ones. `max_total` follows them. Two things none of them says:
 - **What happens when the total can't be counted.** Here it is `unresolved`: a04 for a missing total, a05 for an unknown outcome held against the ceiling.
-- **Whether the approver saw the running total.** That is the open question in a10 and a11. A stronger form would also sign a hash over the ordered effects counted so far, so that a packet missing one of them can't be read as matching. It is left for review.
+- **Whether the approver saw the running total.** That is `shown_total` (a10 to a14).
 
 x402's `upto` and UPI AutoPay's `max_amount` bound one debit, as `max_value` already does.
 
