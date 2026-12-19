@@ -862,6 +862,20 @@ def approvals_held_of(state: dict) -> dict:
     return h
 
 
+def approvals_withdrawn_of(state: dict) -> dict:
+    """Verifier state's carried withdrawals (spec 5.10.2 and 10.7, v0.3.42): approval id -> {t, kid, ref} of the earliest
+    verified withdrawal, with standing, that this verifier has seen. Its time and its signer's key are kept, so a later
+    packet orders it on the two clocks as if the withdrawal were in that packet."""
+    h = state.get("approvals_withdrawn", {})
+    if not isinstance(h, dict) or not all(
+            isinstance(k, str) and isinstance(v, dict) and set(v) == {"t", "kid", "ref"}
+            and isinstance(v["kid"], str) and bool(v["kid"]) and isinstance(v["ref"], str) for k, v in h.items()):
+        raise Malformed("state.approvals_withdrawn must map approval ids to {t, kid, ref}")
+    for v in h.values():
+        to_time(v["t"])
+    return h
+
+
 def limit_applies(lim: dict, x: dict) -> bool:
     """A limit with `actions` applies to effects whose action matches; without, to every financial effect."""
     if "actions" in lim:
@@ -1671,6 +1685,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
         appr_held_in = approvals_held_of(state)
         ops_held_in = operations_of(state, "operations_held")
         ops_done_in = operations_of(state, "operations_done")
+        wd_in = approvals_withdrawn_of(state)
     except Malformed as e:
         return _all_unresolved(packet, f"malformed verifier state: {e}")
     present = set()
@@ -1694,7 +1709,9 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
            # spec 5.8.1 (v0.3.2): an attempt recorded in state but present in this packet is decided afresh here
            "ops_held": {o: h for o, h in ops_held_in.items() if h["digest"] not in present},
            "ops_done": {o: h for o, h in ops_done_in.items() if h["digest"] not in present},
-           "stream": stream}
+           "stream": stream,
+           # spec 5.10.2 and 10.7 (v0.3.42): withdrawals carried from earlier packets, and the window totals carried in
+           "wd_in": wd_in, "seed_totals": dict(totals), "mt": None, "receipt_of": {}, "wfx": {}}
     call_statements = [c for c in packet.get("call_statements", []) if isinstance(c, dict)]
     decisions = [d for d in packet.get("decisions", []) if vsig(d)]
     # spec 5.13: a verified pre-execution quarantine withholds findings from every LATER invocation. v0.3.28 (spec
@@ -1851,8 +1868,36 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
         ordering. A withdrawal by a party without standing is listed as ignored and changes nothing (5.12.5)."""
         recs = [r for r in revocations if isinstance(r, dict) and r.get("target") == ap.get("id")]
         unver = [r for r in recs if not withdrawal_signed(r)]
+        # spec 5.10.2 rule 6 (v0.3.42): a withdrawal can only take an approval away, so a verified withdrawal in force
+        # decides before an unverifiable one, as for a status (5.12 rule 3). An open order is still reported after it.
+        try:
+            withdrawal_in_force(ap, inv, [r for r in recs if withdrawal_signed(r)], mine)
+        except Stop as stop:
+            if stop.r[0] == "violated":
+                raise
+            pending = stop
+        else:
+            pending = None
         _check(bool(unver), "unresolved", "I7", f"unverifiable withdrawal of approval {ap.get('id')}", need="revocation_signature",
                ref=str(unver[0].get("id", ap.get("id"))) if unver else "-", cause=first_cause(unver) if unver else None)
+        if pending is not None:
+            raise pending
+
+    def withdrawal_standing(r, ap, by, principals):
+        """spec 5.10.2 rule 1: whether a verified withdrawal counts. Decided only where something is stated."""
+        rc, ac = controller_of(r), controller_of(ap)
+        return not (rc is not None or ac is not None or by) or (
+            same_key(r, ap) or (rc is not None and (rc == ac or rc in principals)) or kid_of(r, v03) in by)
+
+    def carried_withdrawal(ap):
+        """spec 5.10.2 and 10.7 (v0.3.42): a withdrawal of ap recorded in verifier state, as the record it stands for: its
+        time and its signer's key, so it is ordered on the two clocks like one in the packet."""
+        c = ctx["wd_in"].get(ap.get("id")) if isinstance(ap.get("id"), str) else None
+        if c is None:
+            return None
+        return {"id": c["ref"], "kind": "revocation", "target": ap["id"], "t": c["t"], "proof": {"kid": c["kid"]}}
+
+    def withdrawal_in_force(ap, inv, recs, mine):
         chain = chain_nodes(inv)
         rv = ap.get("revocation") if isinstance(ap.get("revocation"), dict) else {}
         by = [k_ for n in chain if isinstance(n.get("approval"), dict) for k_ in as_ids(n["approval"].get("by"))] + as_ids(rv.get("by"))
@@ -1860,9 +1905,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
         gate = bound_decision(inv)
         counting = []
         for r in sorted(recs, key=lambda r: (to_time(r["t"]), r.get("id") if isinstance(r.get("id"), str) else "")):
-            rc, ac = controller_of(r), controller_of(ap)
-            if (rc is not None or ac is not None or by) and not (
-                    same_key(r, ap) or (rc is not None and rc in (ac, root.get("principal"))) or kid_of(r, v03) in by):
+            if not withdrawal_standing(r, ap, by, [root.get("principal")] if root.get("principal") is not None else []):
                 ctx["ignored"].setdefault(inv.get("id"), []).append({"ref": show_id(r.get("id") if r.get("id") is not None else ap.get("id")), "cause": "no_standing"})
                 continue
             counting.append(r)
@@ -1873,6 +1916,9 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
         if lg is not None and counting:
             withdrawal_logged(ap, inv, counting, lg, gate, mine)
             return
+        carried = carried_withdrawal(ap) if lg is None else None
+        if carried is not None:   # v0.3.42: carried from an earlier packet; its standing was decided there
+            counting = sorted(counting + [carried], key=lambda r: to_time(r["t"]))
         for r in counting:
             r_t = to_time(r["t"])
             for t, what, timed, is_call in times:
@@ -1891,7 +1937,36 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
                 _check(separate and abs(t - r_t) <= need, "unresolved", "I8", f"approval {ap.get('id')} withdrawn within {need:g}s of {what}, on "
                        "clocks of different operators: the order is not established", need="ordering", ref=str(r.get("id", ap.get("id"))),
                        order=order_of(r, timed, fb, t, r_t) if separate else None)
-                _check(r_t <= t, "violated", "I8", f"approval {ap.get('id')} withdrawn before {what}", blame=blame)
+                _check(r_t <= t, "violated", "I8", f"approval {ap.get('id')} withdrawn before {what}" + (" (carried from an earlier packet)" if r is carried else ""), blame=blame)
+
+    def record_withdrawals():
+        """spec 10.7 (v0.3.42): on exit, every verified withdrawal with standing of an approval in this packet that names no
+        revocation log, the earliest per approval. Standing is judged against the packet's grants, as rule 1 states it."""
+        out_ = dict(ctx["wd_in"])
+        nodes = [n for k in ("mandates", "delegations") for n in packet.get(k, []) if isinstance(n, dict)]
+        principals = [n["principal"] for n in nodes if n.get("kind") == "mandate" and isinstance(n.get("principal"), str)]
+        by_all = [k_ for n in nodes if isinstance(n.get("approval"), dict) for k_ in as_ids(n["approval"].get("by"))]
+        for ap in packet.get("approvals", []) if isinstance(packet.get("approvals"), list) else []:
+            if not isinstance(ap, dict) or not isinstance(ap.get("id"), str) or not vsig_raw(ap):
+                continue
+            rv = ap.get("revocation") if isinstance(ap.get("revocation"), dict) else {}
+            if "log" in rv:
+                continue
+            by = by_all + as_ids(rv.get("by"))
+            for r in revocations:
+                if not (isinstance(r, dict) and r.get("target") == ap["id"]) or not withdrawal_signed(r):
+                    continue
+                try:
+                    t = to_time(r["t"])
+                except (Malformed, KeyError, TypeError):
+                    continue
+                kid = kid_of(r, v03)
+                if not isinstance(kid, str) or not withdrawal_standing(r, ap, by, principals):
+                    continue
+                cur = out_.get(ap["id"])
+                if cur is None or t < to_time(cur["t"]):
+                    out_[ap["id"]] = {"t": r["t"], "kid": kid, "ref": show_id(r.get("id") if r.get("id") is not None else ap["id"])}
+        return out_
 
     def withdrawal_logged(ap, inv, counting, lg, gate, mine):
         """spec 5.10.2 with 5.12.7 (v0.3.28): an approval that names a revocation log is withdrawn at its withdrawal's
@@ -1952,7 +2027,44 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
                "different operators: that it came first is not established", need="ordering", ref=str(ap.get("id")),
                order=order_of(ap, inv, fb, t, a))
 
-    ctx.update(rewrite_standing=rewrite_standing, hop_side=hop_side, rw_ref=None)
+    def approval_window(ap, inv, x, e):
+        """spec 5.10 with 5.12.3 (v0.3.42): an approval's nbf and expiry are instants on its key's clock, the call's time a
+        reading of the host's and an effect's of its observer's. nbf is checked against the call, expiry against the call
+        and the effect. Clearly outside: violated (I8). Within the two clocks' bound of an edge, or within the reach where
+        the bound is the default (v0.3.20): unresolved (I8), need ordering, an order resting only on the default deferred
+        like a node's window edge. Keys of one party, and keys that name no operator and declare no skew, are compared as
+        given. From the HAP v2 vectors (HAP-009, cosai-oasis/ws4-secure-design-agentic-systems#410)."""
+        nbf = to_time(ap["nbf"]) if "nbf" in ap else None
+        exp = to_time(ap["expiry"]) if "expiry" in ap else None
+        if nbf is None and exp is None:
+            return
+        pairs = [(to_time(inv["t"]), inv, True)] + ([(to_time(x["t"]), e if isinstance(e, dict) else {}, False)])
+        bands = []
+        for t, timed, is_call in pairs:
+            a, b = operator_of(ap), operator_of(timed)
+            fb = DEFAULT_CLOCK_SKEW if a is not None and b is not None and a != b else 0
+            s_ = 0 if same_operator(ap, timed) else clock_skew(ap, fb) + clock_skew(timed, fb)
+            r = skew_reach(ap, timed) if s_ > 0 and skew_basis(ap, timed, fb) == "default" else s_
+            _check(exp is not None and t - r > exp, "violated", "I8", "approval expired", blame="agent")
+            _check(is_call and nbf is not None and t + r < nbf, "violated", "I8", "approval not yet valid", blame="agent")
+            if r <= 0:
+                continue
+            edge = ("nbf", nbf) if is_call and nbf is not None and t - r < nbf else ("expiry", exp) if exp is not None and t + r > exp else None
+            if edge is not None:
+                bands.append((edge, s_, t, timed, fb, "the call" if is_call else f"effect {timed.get('id', '?')}"))
+        for (name, at), s_, t, timed, fb, what in bands:
+            order = order_of(ap, timed, fb, t, at)
+            if abs(t - at) > s_:   # outside the bound, within the reach: deferred, so a violation shown elsewhere decides
+                if ctx["pending_status"] is None:
+                    side = "before" if order["apparent_order"] == "before" else "after"
+                    ctx["pending_status"] = Stop("unresolved", "I8", f"{what} is {side} approval {ap.get('id')}'s {name} only by "
+                                                 f"{default_bound_text(order, s_)}: whether the approval was in force is not established",
+                                                 need="ordering", ref=str(ap.get("id")), order=order)
+                continue
+            _check(True, "unresolved", "I8", f"{what} is within {s_:g}s of approval {ap.get('id')}'s {name}, the bound on the two "
+                   "clocks (5.12.2): whether the approval was in force is not established", need="ordering", ref=str(ap.get("id")), order=order)
+
+    ctx.update(rewrite_standing=rewrite_standing, hop_side=hop_side, rw_ref=None, approval_window=approval_window)
     ctx.update(unordered_double_use=unordered_double_use, ordered_charges=ordered_charges, approval_standing=approval_standing,
                approval_withdrawal=approval_withdrawal, approval_time=approval_time)
 
@@ -2044,6 +2156,7 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
         rid = show_id(inv.get("id"))
         ctx["pending_status"] = None   # the first missing revocation status of this invocation (spec 5.12 rule 3)
         ctx["current"] = rid
+        ctx["mt"] = None   # the max_total of the approval this invocation cites (spec 5.10.3, v0.3.42)
         try:
             # spec 10.2 (v0.3.40): the invocation's own form, before every step, the quarantine check included
             bad = invocation_problem(inv)
@@ -2154,6 +2267,10 @@ def _evaluate(packet: dict, keys: dict, extra_protected=(), state: dict | None =
     held_out = {**ctx["held"], **ctx["new_held"]}
     if held_out or "held" in state:
         state["held"] = held_out
+    if v03:   # spec 10.7 (v0.3.42): verified withdrawals with standing, carried so a later packet can't leave them out
+        wd_out = record_withdrawals()
+        if wd_out or "approvals_withdrawn" in state:
+            state["approvals_withdrawn"] = wd_out
     # spec 5.16.1 (v0.3.27): egress in a sealed window bound to no call
     out += list(ctx["segment_results"].values())
     # spec 10.2.1 (v0.3.28): a single-use approval or an operation used by two calls the evidence doesn't order
@@ -2256,6 +2373,7 @@ def _carried_state_ok(st) -> bool:
         approvals_held_of(st)
         operations_of(st, "operations_held")
         operations_of(st, "operations_done")
+        approvals_withdrawn_of(st)
     except (Malformed, TypeError, ValueError, AttributeError, KeyError, OverflowError):
         return False
     return True
@@ -2276,8 +2394,8 @@ def _state_record_ok(r) -> bool:
 
 
 def _monotone(a: dict, b: dict) -> bool:
-    """spec 10.7.1: what a stream only ever adds to. Spending and period totals never fall, and a recorded approval use or
-    completed operation is never forgotten. Holds may be released, so they are not compared."""
+    """spec 10.7.1: what a stream only ever adds to. Spending and period totals never fall, and a recorded approval use,
+    completed operation or withdrawal (v0.3.42) is never forgotten. Holds may be released, so they are not compared."""
     for k, v in a.get("spent", {}).items():
         if b.get("spent", {}).get(k, -1) < v:
             return False
@@ -2288,6 +2406,11 @@ def _monotone(a: dict, b: dict) -> bool:
         for k, v in a.get(m, {}).items():
             if b.get(m, {}).get(k) != v:
                 return False
+    # v0.3.42: a carried withdrawal is never forgotten. Only an earlier withdrawal of the same approval may replace it.
+    for k, v in a.get("approvals_withdrawn", {}).items():
+        w = b.get("approvals_withdrawn", {}).get(k)
+        if w is None or to_time(w["t"]) > to_time(v["t"]):
+            return False
     return True
 
 
@@ -2633,7 +2756,8 @@ def _admission(e, inv, eff_claims, extra_protected, ctx, nodes=()):
 
 # ---------------- effect closure (spec 5.16, v0.3.26) and signed carried state (spec 10.7.1, v0.3.26) ----------------
 CLOSURE_VANTAGES = ("egress", "receiver")
-STATE_MEMBERS = ("spent", "approvals_used", "period_totals", "held", "approvals_held", "operations_held", "operations_done")
+STATE_MEMBERS = ("spent", "approvals_used", "period_totals", "held", "approvals_held", "operations_held", "operations_done",
+                 "approvals_withdrawn")   # v0.3.42
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -2927,6 +3051,84 @@ def _rb(ctx, default) -> dict:
     return {"blame": "forwarder", "blame_ref": ctx["rw_ref"]} if ctx.get("rw_ref") else {"blame": default}
 
 
+def _approval_totals(appr, chain):
+    """spec 5.10.3 (v0.3.42): an approval's `max_total: {amount, unit, period, of?}`, and `shown_total: {amount, unit}` beside
+    it. None where the approval names no max_total. A member of the wrong form, a max_total whose `of` is not on the call's
+    chain, or a shown_total without max_total, in another unit, or without issued_at, is malformed: unresolved (I7), need
+    approval."""
+    aid = show_id(appr.get("id"))
+
+    def bad(why):
+        _check(True, "unresolved", "I7", f"approval {aid}: {why}", need="approval", ref=aid)
+    if "max_total" not in appr:
+        if "shown_total" in appr:
+            bad("shown_total is only valid beside max_total")
+        return None
+    mt = appr["max_total"]
+    if not (isinstance(mt, dict) and {"amount", "unit", "period"} <= set(mt) <= {"amount", "unit", "period", "of"}):
+        bad("max_total must be {amount, unit, period, of?}")
+    try:
+        unit = _unit(mt["unit"])
+        cap = amount_units(mt["amount"], unit)
+    except Malformed as e:
+        bad(f"max_total: {e}")
+    per = mt["period"]
+    if isinstance(per, bool) or not isinstance(per, (int, float)) or per != int(per) or per <= 0:
+        bad("max_total.period must be a positive whole number of seconds")
+    if "of" in mt and not (isinstance(mt["of"], str) and mt["of"]):
+        bad("max_total.of must name a node of the call's chain")
+    of = mt.get("of", chain[0]["id"])
+    if of not in [n.get("id") for n in chain]:
+        bad(f"max_total names {of}, which is not on the call's chain")
+    out = {"of": of, "unit": unit, "cap": cap, "amount": mt["amount"], "period": per, "shown": None, "ap": appr}
+    if "shown_total" in appr:
+        st = appr["shown_total"]
+        if not (isinstance(st, dict) and set(st) == {"amount", "unit"}):
+            bad("shown_total must be {amount, unit}")
+        try:
+            shown = amount_units(st["amount"], _unit(st["unit"]))
+        except Malformed as e:
+            bad(f"shown_total: {e}")
+        if st["unit"] != unit:
+            bad("shown_total must be in max_total's unit")
+        if "issued_at" not in appr:
+            bad("shown_total is only valid beside issued_at")
+        out.update(shown=shown, shown_amount=st["amount"])
+    return out
+
+
+def _shown_total_check(mt, key, unit, ctx):
+    """spec 5.10.3 (v0.3.42): what the approver was shown. The effects counted under the window in this packet that the
+    evidence orders strictly before the approval's issued_at, on the two clocks (5.12.2, the reach where the bound is the
+    default), must not come to more than shown_total: otherwise the approver was shown less than had already been spent,
+    and the approval doesn't cover the effect: violated (I8), blamed on the host that showed it. Effects too close to
+    issued_at to call, and the total carried in for the window (which has no times), can't be ordered against it: where
+    they could take the total over shown_total, unresolved (I8), need ordering. An overstated shown_total is no finding."""
+    ap, rid = mt["ap"], ctx["current"]
+    a_t = to_time(ap["issued_at"])
+    before, close = 0, 0
+    for e, amt, by in ctx["wfx"].get(key, []):
+        if by == rid or not isinstance(e, dict):
+            continue
+        te = to_time(e["executed"]["t"])
+        o1, o2 = ctx["operator_of"](ap), ctx["operator_of"](e)
+        fb = DEFAULT_CLOCK_SKEW if o1 is not None and o2 is not None and o1 != o2 else 0
+        s = 0 if ctx["same_operator"](ap, e) else ctx["clock_skew"](ap, fb) + ctx["clock_skew"](e, fb)
+        r = ctx["skew_reach"](ap, e) if s > 0 and ctx["skew_basis"](ap, e, fb) == "default" else s
+        if te + r < a_t:
+            before += amt
+        elif not te - r > a_t:
+            close += amt
+    aid = show_id(ap.get("id"))
+    _check(before > mt["shown"], "violated", "I8", f"approval {aid} was given on a period total of {mt['shown_amount']} {unit}, but "
+           f"{_units_str(before)} {unit} had already been spent before it was issued: the approver was shown less than was spent",
+           blame="host")
+    carried = ctx["seed_totals"].get(key, 0)
+    _check(before + close + carried > mt["shown"], "unresolved", "I8", f"approval {aid} was given on a period total of {mt['shown_amount']} "
+           f"{unit}; spending that can't be ordered against its issued_at ({_units_str(close)} {unit} too close to call, "
+           f"{_units_str(carried)} {unit} carried in) could make what was spent before it more", need="ordering", ref=aid)
+
+
 def _check_limit(n, i, lim, x, v, unit, amt, obs, appr, call_sum, ctx):
     """One applicable limit of node n for one effect x (spec 7.6 rules 3 to 6). Raises Stop on the first failed check."""
     _check("per_effect" in lim and amt > amount_units(lim.get("per_effect", "0")) and not appr, "violated", "I2",
@@ -2954,22 +3156,50 @@ def _check_limit(n, i, lim, x, v, unit, amt, obs, appr, call_sum, ctx):
                                {key: amount_units(lim["per_period"])}, bool(appr), f"per-period limit of {n['id']}")
     _check(total > amount_units(lim["per_period"]) and not appr, "violated", "I2",
            f"period total {_units_str(total)} {unit} exceeds the per-period limit {lim['per_period']} of {n['id']}", **_rb(ctx, "agent"))
+    # spec 5.10.3 (v0.3.42): an approval with max_total covers its effect only while this total, the effect included, stays
+    # at or under its ceiling. The effect executed, so it counts toward the total before the result is decided.
+    mt = ctx.get("mt") if appr else None
+    mt = mt if mt is not None and mt["of"] == n["id"] and mt["unit"] == unit and mt["period"] == lim["period"] else None
+    if mt is not None:
+        ctx["totals"][key] = total
+        ctx["wfx"].setdefault(key, []).append((ctx["receipt_of"].get(id(x)), amt, ctx["current"]))
+        if ctx["v03"] and counted is None:
+            ctx["lcharges"].setdefault(key, []).append((ctx["current"], amt, True, total))
+            # spec 10.2.1: a charge the evidence doesn't order before this call may have come after it
+            unord = [ch for ch in ctx["lcharges"][key] if ch[0] != ctx["current"] and not ctx["before"](ch[0], ctx["current"])]
+        else:
+            unord = []
+        aid = show_id(mt["ap"].get("id"))
+        _check(total - sum(ch[1] for ch in unord) > mt["cap"], "violated", "I8", f"period total {_units_str(total)} {unit} of {n['id']} is over "
+               f"approval {aid}'s max_total of {mt['amount']}", blame="agent")
+        _check(total > mt["cap"], "unresolved", "I8", f"period total of {n['id']} is over approval {aid}'s max_total only by counting "
+               f"{unord[0][0] if unord else ''} first, and the evidence doesn't order it before {ctx['current']}", need="ordering",
+               ref=unord[0][0] if unord else "-")
+        if mt["shown"] is not None:
+            _shown_total_check(mt, key, unit, ctx)
     _check(counted is None and key not in ctx["prior_windows"], "unresolved", "I7",
            f"period total for {n['id']} cannot be established: no total from its counting observer for this window and no earlier state",
            need="period_total", ref=n['id'])
     # holds (spec 7.6 rule 6): an earlier call with an unknown outcome may already have spent part of this window. An
     # approval that passed I8 authorizes going over the limit for its effect, so holds don't block it.
     holds = [(h["invocation"], h["amounts"][key]) for h in ctx["held"].values() if key in h["amounts"]]
-    if holds and not appr:
+    # v0.3.42 (spec 5.10.3): holds count against an approval's own ceiling, which the approver set, though not against the
+    # grant's limit: the held call may already have spent it
+    if holds and (not appr or mt is not None):
+        cap, what = (amount_units(lim["per_period"]), f"the per-period limit {lim['per_period']} of {n['id']}") if mt is None else (
+            mt["cap"], f"approval {show_id(mt['ap'].get('id'))}'s max_total of {mt['amount']}")
         unknown = [h for h, a in holds if a is None]
         _check(bool(unknown), "unresolved", "I7",
                f"the outcome of {unknown[0] if unknown else ''} is unknown, so the period total of {n['id']} cannot be bounded",
                need="held_outcome", ref=unknown[0] if unknown else "-")
         held_sum = sum(amount_units(a, unit) for _, a in holds)
-        _check(total + held_sum > amount_units(lim["per_period"]), "unresolved", "I7",
+        _check(total + held_sum > cap, "unresolved", "I7",
                f"period total {_units_str(total)} {unit} plus {_units_str(held_sum)} held for {', '.join(h for h, _ in holds)} "
-               f"would exceed the per-period limit {lim['per_period']} of {n['id']}", need="held_outcome", ref=holds[0][0])
+               f"would exceed {what}", need="held_outcome", ref=holds[0][0])
+    if mt is not None:
+        return
     ctx["totals"][key] = total
+    ctx["wfx"].setdefault(key, []).append((ctx["receipt_of"].get(id(x)), amt, ctx["current"]))
     if ctx["v03"] and counted is None:
         ctx["lcharges"].setdefault(key, []).append((ctx["current"], amt, bool(appr), total))
 
@@ -4114,6 +4344,7 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
         obs = max(sorted(o for o in by_observer if d in by_observer[o]), key=lambda o: len(by_observer[o][d]))
         effects_of += [(e["executed"], d, obs) for e in by_observer[obs][d]]
     bodies = {d: x for x, d, _ in effects_of}
+    ctx["receipt_of"] = {id(e["executed"]): e for o in by_observer.values() for es in o.values() for e in es}
     # spec 5.8.1 (v0.3.2): one operation takes effect at most once. Checked as soon as this call's receipts have verified,
     # before any check that can only hold (held approvals, call statements, period limits), so no hold hides the second
     # effect (found by the model check in formal/: an approval held for another call used to hide it).
@@ -4166,7 +4397,6 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
             if listed is None:   # its use is recorded under the approval, like an operation approval's, not per body
                 op_use = (rid, "cap:" + appr["effect_digest"])
         for d, x in bodies.items():
-            t_x = to_time(x["t"])
             n_exec = sum(1 for _, dd, _ in effects_of if dd == d)
             if listed is not None:
                 n_ok = listed.count(d)
@@ -4187,8 +4417,10 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
                 _check(appr["effect_digest"] != d, "violated", "I8", "approval not bound to the executed effect", blame="agent")
                 _check(n_exec > 1, "violated", "I8", f"one approval, but the approved effect was executed {n_exec} times", blame="agent")
             _check(bool(appr.get("consumed")), "violated", "I8", "approval already consumed", blame="agent")
-            _check("expiry" in appr and to_time(appr["expiry"]) < max(t_inv, t_x), "violated", "I8", "approval expired", blame="agent")
-            _check("nbf" in appr and to_time(appr["nbf"]) > t_inv, "violated", "I8", "approval not yet valid", blame="agent")
+            ctx["approval_window"](appr, inv, x, ctx["receipt_of"].get(id(x)))   # spec 5.10 with 5.12.3 (v0.3.42)
+        # spec 5.10.3 (v0.3.42): AMEP 0.3 members. Ignored, they would turn an approval conditioned on a total into one that isn't.
+        _check(not ctx["v03"] and ("max_total" in appr or "shown_total" in appr), "unresolved", "I7",
+               f"approval {appr.get('id')}: max_total and shown_total require amep_version 0.3", need="approval", ref=show_id(appr.get("id")))
         if ctx["v03"]:
             # spec 5.10 (v0.3.28): when the approval was issued, and whether it was withdrawn before the call
             # spec 5.10.2 (v0.3.28): who may withdraw the approval, and the log its withdrawals are ordered by
@@ -4199,6 +4431,8 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
                    and ("max_lag" not in rv or (isinstance(rv["max_lag"], int) and not isinstance(rv["max_lag"], bool) and rv["max_lag"] >= 0))
                    and ("trust_post_view" not in rv or isinstance(rv["trust_post_view"], bool))),   # v0.3.33 (spec 5.12.7)
                    "unresolved", "I7", f"approval {appr.get('id')}: revocation must be {{log?, by?, max_lag?, trust_post_view?}}", need="approval", ref=show_id(appr.get("id")))
+            # spec 5.10.3 (v0.3.42): max_total and shown_total
+            ctx["mt"] = _approval_totals(appr, chain)
             ctx["approval_time"](appr, inv)
             ctx["approval_withdrawal"](appr, inv, mine)
         # single use first: an approval another call already used is a violation, whatever holds it (spec 5.10)
@@ -4207,6 +4441,18 @@ def _evaluate_invocation(inv, packet, objs, vsig, revocations, statuses, effects
             first = approval_use.get(appr["id"], use)
             ctx["unordered_double_use"](first[0] if first != use else None, rid, appr["id"], "I8", f"approval {appr['id']}")
             _check(first != use, "violated", "I8", f"approval already used by {first[0]}", blame="agent")
+        mt = ctx["mt"]
+        if mt is not None:
+            # spec 5.10.3 (v0.3.42): the total must be one the grant counts, in the debit's unit
+            of_node = next(n for n in chain if n.get("id") == mt["of"])
+            for x in bodies.values():
+                v = x.get("value")
+                _check(isinstance(v, dict) and v.get("unit") != mt["unit"], "violated", "I8",
+                       f"the debit is in {v.get('unit') if isinstance(v, dict) else '?'}, the approval's max_total in {mt['unit']}", blame="agent")
+                _check(not any(isinstance(lim, dict) and "per_period" in lim and lim.get("unit") == mt["unit"] and lim.get("period") == mt["period"]
+                               and limit_applies(lim, x) for lim in (of_node["claims"].get("limits") or [])),
+                       "unresolved", "I7", f"approval {show_id(appr.get('id'))} is conditioned on a total {mt['of']} keeps no per-period limit for "
+                       f"(in {mt['unit']}, over {mt['period']}s)", need="approval_total", ref=show_id(appr.get("id")))
         # spec 5.10, held approvals: after every check that decides violated, so a hold never hides a violation. (The
         # single-use check used to come after it, so a hold placed by a call after the approval's first use hid a third
         # call's double use as held_outcome. Found by the model check in formal/.)

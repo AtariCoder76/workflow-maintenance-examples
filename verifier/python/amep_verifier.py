@@ -3856,6 +3856,176 @@ def vectors():
            stmts=[(RCR, {"id": "c-1", "kind": "call_statement", "invocation": "i-1", "observed_by": "router:mcp", "disposition": "outcome_unknown",
                          "effect_count": 0, "t": 12, "args_digest": RC_R})]), facts=gap("receipt", "i-1"))
 
+    # 29. Three approval gaps found writing AMEP's readings of CoSAI WS4's HAP v2 vectors (interop/cosai-hap-v2,
+    # cosai-oasis/ws4-secure-design-agentic-systems#410, SangHyun Hwang), suite v0.3.42. The expected results were
+    # committed first, in interop/approval-gaps-from-hap/expected.json; each vector names its case there.
+    # A (spec 5.10.3): an approval conditioned on the running total, `max_total`, and what the approver was shown, `shown_total`.
+    LIM = lambda **kw: [{"unit": "iso4217:EUR", **kw}]  # noqa: E731
+    HAPKEY = "m-1|iso4217:EUR|2592000|0"
+    CEIL = {"amount": "370000.00", "unit": "iso4217:EUR", "period": MONTH}
+    HAPA_ = Signer("hap-approver-named", ["approver"])     # the principal's approver key, of its own operator
+    HAPB_ = Signer("hap-bank-named", ["observer"])         # a bank of another operator
+    keys[HAPA_.kid] = {**HAPA_.public(), "operator": "op:hap-approver.example"}
+    keys[HAPB_.kid] = {**HAPB_.public(), "operator": "op:hap-bank.example"}
+
+    def hap(p, st, earlier=(), seed="200000.00", mt=CEIL, shown=None, issued=None, held=None, every=False, deleg=False,
+            unversioned=False, named=False, limit="370000.00", hosts=None):
+        """HAP-005's shape: earlier payments, then a payment of 200000.00 under an approval with max_total (case a01 on).
+        seed: the window's total carried in verifier state (None: none). held: an amount held for an earlier call i-0."""
+        amounts = list(earlier) + ["200000.00"]
+        pay(p, amounts, LIM(per_period=limit, period=MONTH), approve_n=tuple(range(1, len(amounts) + 1)) if every else (len(amounts),),
+            deleg_limits=LIM(per_period="370000.00", period=MONTH) if deleg else None)
+        for k, ap in enumerate(p["approvals"]):
+            body = {m: v for m, v in ap.items() if m != "proof"}
+            body.update({**({"max_total": mt} if mt is not None else {}), **({"shown_total": shown} if shown is not None else {}),
+                         **({"issued_at": issued} if issued is not None else {})})
+            p["approvals"][k] = (HAPA_ if named else I).sign(body, v=2)
+        if named:   # the earlier payment recorded by a bank of another operator than the approver's
+            p["effects"][0] = HAPB_.sign({m: v for m, v in p["effects"][0].items() if m != "proof"}, v=2)
+        if hosts:   # each call signed by a host of its own operator, so the two calls' clocks are compared (spec 10.2.1)
+            p["invocations"] = [h.sign({m: v for m, v in i.items() if m != "proof"}, v=2) for h, i in zip(hosts, p["invocations"])]
+        if unversioned:
+            p.pop("amep_version")
+        st.clear()
+        if seed is not None:
+            st["period_totals"] = {HAPKEY: seed} if not deleg else {HAPKEY: "0", "d-1|iso4217:EUR|2592000|0": seed}
+        if held is not None:
+            st["held"] = {"a" * 64: {"invocation": "i-0", "amounts": {HAPKEY: held}}}
+
+    def hap_add(name, expect, facts=None, **kw):
+        st = {}
+        add(name, expect, lambda p, *a: hap(p, st, **kw), state=st, facts=facts)
+    GAP_ = lambda need, ref: {"gaps": [{"need": need, "ref": ref}]}  # noqa: E731
+    SHOWN = lambda a: {"amount": a, "unit": "iso4217:EUR"}  # noqa: E731
+    hap_add("approval max_total: the period total, this payment included, would be over the approval's ceiling (a01)", ("violated", "I8"),
+            facts={"blame": "agent"})
+    hap_add("approval max_total: the period total, this payment included, is exactly the approval's ceiling (a02)", ("preserved", "-"), seed="170000.00")
+    hap_add("approval max_total: an approval without one still takes its payment over the period limit (a03)", ("preserved", "-"), mt=None)
+    hap_add("approval max_total: no carried total and no counting observer for the window (a04)", ("unresolved", "I7"), seed=None,
+            facts=GAP_("period_total", "m-1"))
+    hap_add("approval max_total: a held call could take the total over the approval's ceiling (a05)", ("unresolved", "I7"), seed="170000.00",
+            held="50000.00", facts=GAP_("held_outcome", "i-0"))
+    hap_add("approval max_total: a period the grant keeps no limit for (a06)", ("unresolved", "I7"), mt={**CEIL, "period": 86400},
+            facts=GAP_("approval_total", "ap-1"))
+    hap_add("approval max_total: of a node that is not on the call's chain (a07)", ("unresolved", "I7"), mt={**CEIL, "of": "d-9"},
+            facts=GAP_("approval", "ap-1"))
+    hap_add("approval max_total: in another unit than the debit (a08)", ("violated", "I8"), mt={**CEIL, "unit": "iso4217:USD"},
+            facts={"blame": "agent"})
+    hap_add("approval max_total: five approved payments of 200000.00 under a ceiling of 370000.00 (a09, HAP-005)", ("violated", "I8"),
+            earlier=["200000.00"] * 4, seed="0", every=True, facts={"blame": "agent"})
+    hap_add("approval max_total: of the delegation, whose period total would be over the ceiling", ("violated", "I8"), deleg=True,
+            mt={**CEIL, "of": "d-1"}, facts={"blame": "agent"})
+    hap_add("approval max_total: of the delegation, while the root's own total stays under the ceiling", ("preserved", "-"), deleg=True)
+    hap_add("approval max_total: with no period", ("unresolved", "I7"), mt={"amount": "370000.00", "unit": "iso4217:EUR"},
+            facts=GAP_("approval", "ap-1"))
+    hap_add("approval max_total: in an unversioned packet", ("unresolved", "I7"), seed="170000.00", unversioned=True)
+    hap_add("approval shown_total: what the approver was shown matches what was spent before (a10)", ("preserved", "-"),
+            earlier=["170000.00"], seed="0", shown=SHOWN("170000.00"), issued=15)
+    hap_add("approval shown_total: more had been spent before the approval than the approver was shown (a11)", ("violated", "I8"),
+            earlier=["250000.00"], seed="0", mt={**CEIL, "amount": "500000.00"}, shown=SHOWN("170000.00"), issued=15, facts={"blame": "host"})
+    hap_add("approval shown_total: a carried total can't be ordered against the approval (a12)", ("unresolved", "I8"),
+            seed="250000.00", mt={**CEIL, "amount": "500000.00"}, shown=SHOWN("170000.00"), issued=9, facts=GAP_("ordering", "ap-1"))
+    hap_add("approval shown_total: without issued_at (a13)", ("unresolved", "I7"), seed="170000.00", shown=SHOWN("170000.00"),
+            facts=GAP_("approval", "ap-1"))
+    hap_add("approval shown_total: an overstated total is no finding (a14)", ("preserved", "-"),
+            earlier=["170000.00"], seed="0", shown=SHOWN("300000.00"), issued=15)
+    hap_add("approval shown_total: without max_total", ("unresolved", "I7"), seed="170000.00", mt=None, shown=SHOWN("170000.00"), issued=9,
+            facts=GAP_("approval", "ap-1"))
+    hap_add("approval shown_total: in another unit than max_total", ("unresolved", "I7"), seed="170000.00",
+            shown={"amount": "170000.00", "unit": "iso4217:USD"}, issued=9, facts=GAP_("approval", "ap-1"))
+    hap_add("approval shown_total: an earlier payment within the two clocks' bound of issued_at", ("unresolved", "I8"),
+            earlier=["250000.00"], seed="0", mt={**CEIL, "amount": "500000.00"}, shown=SHOWN("170000.00"), issued=15, named=True,
+            facts=GAP_("ordering", "ap-2"))
+
+    # B (spec 5.10 with 5.12.3): an approval's nbf and expiry on two clocks (HAP-009). The approver's key, the host's and the
+    # bank's each name an operator; the 1s keys declare clock_skew 1.
+    HAPW = {k_: Signer(k_, r_) for k_, r_ in (("hap-approver-alice", ["approver"]), ("hap-approver-alice-1s", ["approver"]),
+                                               ("hap-bank", ["observer"]), ("hap-bank-1s", ["observer"]), ("hap-host-1s", ["host"]),
+                                               ("hap-approver-unnamed", ["approver"]))}
+    for k_, s_ in HAPW.items():
+        keys[k_] = {**s_.public(), **({"controller": "user:alice"} if "approver" in k_ else {}),
+                    **({"operator": {"approver": "op:hap-approver.example", "bank": "op:hap-bank.example", "host": "op:hap-agent.example"}[k_.split("-")[1]]}
+                       if "unnamed" not in k_ else {}), **({"clock_skew": 1} if k_.endswith("-1s") else {})}
+
+    # the two calls are signed by hosts of different operators, a second apart: neither is ordered first (spec 10.2.1)
+    hap_add("approval max_total: over the ceiling only by counting an earlier call the evidence doesn't order first", ("unresolved", "I8"),
+            earlier=["200000.00"], seed="0", limit="1000000.00", hosts=[GH, HAPW["hap-host-1s"]], facts=GAP_("ordering", "i-1"))
+
+    def hap_window(p, t_eff, expiry=None, nbf=None, declared=False, unnamed=False, t_call=10):
+        """One payment approved by the principal; the call at t_call, the effect at t_eff (case b01 on)."""
+        ap_k, bank, host = ((HAPW["hap-approver-unnamed"], O, H) if unnamed else
+                            (HAPW["hap-approver-alice-1s"], HAPW["hap-bank-1s"], HAPW["hap-host-1s"]) if declared else
+                            (HAPW["hap-approver-alice"], HAPW["hap-bank"], GH))
+        body = {**PAYB, "t": t_eff}
+        ap = ap_k.sign({"id": "ap-1", "kind": "approval", "effect_digest": approval_digest(body), "presence": "webauthn",
+                        **({"expiry": expiry} if expiry is not None else {}), **({"nbf": nbf} if nbf is not None else {})}, v=2)
+        p.clear()
+        p.update({"amep_version": "0.3",
+                  "mandates": [I.sign({"id": "m-1", "kind": "mandate", "principal": "user:alice", "claims": {
+                      "actions": ["pay.*"], "resources": ["*"], "ceiling": "financial", "exp": 100000}}, v=2)],
+                  "interpretations": [host.sign({"id": "a-1", "kind": "interpretation", "source": "curated", "adapter": "mcp", "version": "r1"}, v=2)],
+                  "invocations": [host.sign({"id": "i-1", "kind": "invocation", "authority_ref": "m-1", "interpretation_ref": "a-1", "t": t_call,
+                                             "actor": "agent:a", "approval_ref": "ap-1",
+                                             "declared": {"action": PAY[0], "resource": PAY[1], "effect": "financial"}}, v=2)],
+                  "effects": [bank.sign({"id": "e-1", "kind": "effect", "invocation": "i-1", "observed_by": "service:bank.example",
+                                         "assurance": "L3", "executed": body}, v=2)],
+                  "approvals": [ap]})
+    add("approval window on two clocks: the effect 3s after expiry, on clocks that state no agreement (b01)", ("unresolved", "I8"), lambda p, *a:
+        hap_window(p, 10003, expiry=10000), facts={"gaps": [{"need": "ordering", "ref": "ap-1", "bound": 10, "basis": "default", "bounds": [
+            {"key": "hap-approver-alice", "operator": "op:hap-approver.example", "bound": 5, "basis": "default"},
+            {"key": "hap-bank", "operator": "op:hap-bank.example", "bound": 5, "basis": "default"}], "apparent_order": "after", "margin": 3}]})
+    add("approval window on two clocks: the effect 3s before expiry, on clocks that state no agreement (b02)", ("unresolved", "I8"), lambda p, *a:
+        hap_window(p, 9997, expiry=10000))
+    add("approval window on two clocks: the effect after expiry beyond any declarable skew (b03)", ("violated", "I8"), lambda p, *a:
+        hap_window(p, 17201, expiry=10000), facts={"blame": "agent"})
+    add("approval window on two clocks: the effect 3s after expiry, outside the declared bound of 2s (b04)", ("violated", "I8"), lambda p, *a:
+        hap_window(p, 23, expiry=20, declared=True), facts={"blame": "agent"})
+    add("approval window on two clocks: the effect 1s after expiry, within the declared bound (b05)", ("unresolved", "I8"), lambda p, *a:
+        hap_window(p, 21, expiry=20, declared=True), facts={"gaps": [{"need": "ordering", "ref": "ap-1", "bound": 2, "basis": "declared", "bounds": [
+            {"key": "hap-approver-alice-1s", "operator": "op:hap-approver.example", "bound": 1, "basis": "declared"},
+            {"key": "hap-bank-1s", "operator": "op:hap-bank.example", "bound": 1, "basis": "declared"}], "apparent_order": "after", "margin": 1}]})
+    add("approval window on two clocks: the call 2s before nbf, on clocks that state no agreement (b06)", ("unresolved", "I8"), lambda p, *a:
+        hap_window(p, 11, nbf=12))
+    add("approval window on one clock: the effect 3s after expiry (b07)", ("violated", "I8"), lambda p, *a:
+        hap_window(p, 23, expiry=20, unnamed=True), facts={"blame": "agent"})
+    add("approval window on two clocks: the effect 100s after expiry, within what the keys could still declare", ("unresolved", "I8"), lambda p, *a:
+        hap_window(p, 10100, expiry=10000))
+    add("approval window on two clocks: the effect inside the window beyond any declarable skew", ("preserved", "-"), lambda p, *a:
+        hap_window(p, 2700, expiry=10000))
+    add("approval window on two clocks: the effect exactly the declared bound before expiry", ("preserved", "-"), lambda p, *a:
+        hap_window(p, 18, expiry=20, declared=True))
+    add("approval window on two clocks: the call exactly the declared bound before nbf", ("unresolved", "I8"), lambda p, *a:
+        hap_window(p, 11, nbf=12, declared=True, t_call=10))
+    add("approval window on two clocks: the call 3s before nbf, outside the declared bound", ("violated", "I8"), lambda p, *a:
+        hap_window(p, 11, nbf=13, declared=True, t_call=10), facts={"blame": "agent"})
+
+    # C (spec 5.10.2 and 10.7): withdrawals carried across packets (HAP-007 step 1). The packets that leave a withdrawal in
+    # verifier state are in vectors/sequences; these start from that state.
+    WD = lambda t, kid=GAL.kid: {"approvals_withdrawn": {"ap-1": {"t": t, "kid": kid, "ref": "r-1"}}}  # noqa: E731
+    add("carried withdrawal: the approval withdrawn in an earlier packet, and this packet leaves the withdrawal out (c01)", ("violated", "I8"),
+        lambda p, *a: g_pay(p), WD(8), facts={"blame": "agent"})
+    add("carried withdrawal: a second withdrawal in this packet does not verify (c02)", ("violated", "I8"), lambda p, *a:
+        g_pay(p, revocations=[X.sign({"id": "r-2", "kind": "revocation", "target": "ap-1", "t": 8}, v=2)]), WD(8), facts={"blame": "agent"})
+    add("approval withdrawal: a verified withdrawal in force, beside one that does not verify (c03)", ("violated", "I8"), lambda p, *a:
+        g_pay(p, revocations=[GAL.sign({"id": "r-1", "kind": "revocation", "target": "ap-1", "t": 8}, v=2),
+                              X.sign({"id": "r-2", "kind": "revocation", "target": "ap-1", "t": 8}, v=2)]), facts={"blame": "agent"})
+    add("approval withdrawal: a verified withdrawal after the call, beside one that does not verify", ("unresolved", "I7"), lambda p, *a:
+        g_pay(p, revocations=[GAL.sign({"id": "r-1", "kind": "revocation", "target": "ap-1", "t": 12}, v=2),
+                              X.sign({"id": "r-2", "kind": "revocation", "target": "ap-1", "t": 8}, v=2)]))
+    add("carried withdrawal: withdrawn after the call (c04)", ("preserved", "-"), lambda p, *a: g_pay(p), WD(12))
+    add("carried withdrawal: of another approval", ("preserved", "-"), lambda p, *a: g_pay(p),
+        {"approvals_withdrawn": {"ap-9": {"t": 8, "kid": GAL.kid, "ref": "r-1"}}})
+    add("carried withdrawal: on a clock of another operator, 3s before the call (c07)", ("unresolved", "I8"), lambda p, *a:
+        g_pay(p, GAL2, ap_extra={"expiry": 9000}), WD(7, GAL2.kid))
+    add("carried withdrawal: a malformed entry in verifier state", ("unresolved", "I7"), lambda p, *a: g_pay(p),
+        {"approvals_withdrawn": {"ap-1": {"t": 8, "kid": GAL.kid}}})
+    S1W = srec("s-1", 1, {"spent": {"d-1": 3, "m-1": 3}, "approvals_used": {"ap-0": ["i-0", "f" * 64]},
+                          "approvals_withdrawn": {"ap-9": {"t": 0, "kid": "issuer-1", "ref": "r-9"}}}, S0)
+    add("carried state: a rollback, a successor that drops a carried withdrawal (c06)", ("violated", "I7"), lambda p, I, H, O, X:
+        state_case(p, I, H, O, recs=(S0, S1W, srec("s-2", 2, {"spent": {"d-1": 3, "m-1": 3}, "approvals_used": {"ap-0": ["i-0", "f" * 64]}}, S1W))))
+    add("carried state: the stream carries a withdrawal, and the packet's successor keeps it", ("preserved", "-"), lambda p, I, H, O, X:
+        state_case(p, I, H, O, recs=(S0, S1W), post=same))
+
     # Mutant witnesses (paper/eval/mutant-witnesses.json): an existing vector with one small change, signed again, that kills
     # a mutant of the core no other vector detects (tools/mutant_witness.py). The expected results there were written
     # from the specification and committed before these packets were generated.
@@ -4137,12 +4307,46 @@ def sequences():
         (restoring("i-1", 10, extra_receipt=True), ("violated", "I2"), {}, {}, {}),
         (approved("i-2", 20), ("preserved", "-"), {}, {}, {"ap-1": "i-2"}),
         (restoring("i-1", 10), ("violated", "I8"), {}, {}, {"ap-1": "i-2"})]))
+    # carried withdrawals (spec 5.10.2 and 10.7, v0.3.42), HAP-007 step 1 (cases c01, c04 and c05 of
+    # interop/approval-gaps-from-hap): packet 1 carries a withdrawal of ap-1 and no call citing it; packet 2 a call citing
+    # ap-1 and no withdrawal. The verifier has verified the withdrawal, so leaving it out doesn't make the approval good again.
+    AL, AM = Signer("approver-alice", ["approver"]), Signer("approver-mallory", ["approver"])
+    wbody = {**decl, "released": [], "t": 21}
+    wap = AL.sign({"id": "ap-1", "kind": "approval", "effect_digest": approval_digest(wbody), "presence": "webauthn"}, v=2)
+
+    def withdrawn(signer, t):
+        p = chain()
+        p.update(approvals=[wap], revocations=[signer.sign({"id": "r-1", "kind": "revocation", "target": "ap-1", "t": t}, v=2)],
+                 invocations=[i0], effects=[O.sign({"id": "e-0", "kind": "effect", "invocation": "i-0", "observed_by": "hook:host", "assurance": "L1",
+                                                     "invocation_digest": digest(i0), "executed": {**decl, "released": [], "t": 6}}, v=2)])
+        return p
+
+    def cites():
+        p = chain()
+        i2 = H.sign({"id": "i-2", "kind": "invocation", "authority_ref": "d-1", "interpretation_ref": "a-1", "t": 20,
+                     "declared": decl, "approval_ref": "ap-1"}, v=2)
+        p.update(approvals=[wap], invocations=[i2], effects=[O.sign({"id": "e-2", "kind": "effect", "invocation": "i-2", "observed_by": "hook:host",
+                                                                     "assurance": "L1", "invocation_digest": digest(i2), "executed": wbody}, v=2)])
+        return p
+    done = {"op-7f3a": "i-0"}
+    S.append(("a verified withdrawal is carried to the next packet, which leaves it out (c01)", [
+        (withdrawn(AL, 8), ("preserved", "-"), {}, done, {}, {"ap-1": "r-1"}),
+        (cites(), ("violated", "I8"), {}, done, {}, {"ap-1": "r-1"})]))
+    S.append(("control: a carried withdrawal after the call does not reach it (c04)", [
+        (withdrawn(AL, 30), ("preserved", "-"), {}, done, {}, {"ap-1": "r-1"}),
+        (cites(), ("preserved", "-"), {}, done, {"ap-1": "i-2"}, {"ap-1": "r-1"})]))
+    S.append(("a withdrawal by a key without standing is not carried (c05)", [
+        (withdrawn(AM, 8), ("preserved", "-"), {}, done, {}, {}),
+        (cites(), ("preserved", "-"), {}, done, {"ap-1": "i-2"}, {})]))
     keys = {s.kid: s.public() for s in (I, H, O)}
+    keys[AL.kid] = {**AL.public(), "controller": "user:alice"}
+    keys[AM.kid] = {**AM.public(), "controller": "user:mallory"}
     out = []
     for name, steps in S:
         out.append({"name": name, "steps": [
             {"packet": p, "expect": {"outcome": o, "invariant": inv},
-             "state_after": {"operations_held": st[0], "operations_done": st[1], **({"approvals_used": st[2]} if len(st) > 2 else {})}}
+             "state_after": {"operations_held": st[0], "operations_done": st[1], **({"approvals_used": st[2]} if len(st) > 2 else {}),
+                             **({"approvals_withdrawn": st[3]} if len(st) > 3 else {})}}
             for p, (o, inv), *st in steps]})
     return keys, out
 
@@ -4155,6 +4359,8 @@ def run_sequence(seq, keys):
         got = {k: {o: h["invocation"] for o, h in state.get(k, {}).items()} for k in ("operations_held", "operations_done")}
         if "approvals_used" in step["state_after"]:
             got["approvals_used"] = {a: u[0] for a, u in state.get("approvals_used", {}).items()}
+        if "approvals_withdrawn" in step["state_after"]:   # v0.3.42: approval id -> the carried withdrawal's ref
+            got["approvals_withdrawn"] = {a: w["ref"] for a, w in state.get("approvals_withdrawn", {}).items()}
         if (r.outcome, r.invariant) != (step["expect"]["outcome"], step["expect"]["invariant"]) or got != step["state_after"]:
             fails.append(f"{seq['name']}, step {n + 1}: got {r.outcome}/{r.invariant} {got} ({r.reason})")
     return fails
@@ -4205,7 +4411,7 @@ if __name__ == "__main__":
     skeys, seqs = sequences()
     os.makedirs(f"{out_dir}/sequences", exist_ok=True)
     doc = {"note": "Cross-packet sequences: replay the steps in order, carrying verifier state; each step gives its verdict "
-                   "and the operations held and done after it (operation -> invocation id).", "keys": skeys, "sequences": seqs}
+                   "and the operations held and done after it (operation -> invocation id), and where given the approvals used (approval -> invocation id) and withdrawn (approval -> withdrawal id).", "keys": skeys, "sequences": seqs}
     json.dump(doc, open(f"{out_dir}/sequences/operation-state.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     sfails = [f for q in seqs for f in run_sequence(q, skeys)]
     for f in sfails:

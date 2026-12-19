@@ -70,6 +70,10 @@ EXPECTED_INVALID = {"must-reject/malformed-timestamp.json",
                     "must-reject/mutant-witness--a-standing-status-from-a-source-outside-the-vocabulary.json",
                     "must-reject/mutant-witness--a-standing-status-that-is-neither-in-force-nor-ended.json",
                     "must-reject/mutant-witness--an-operation-that-is-an-empty-string.json",
+                    # v0.3.42: an approval's max_total without a period, and shown_total without max_total or issued_at (spec 5.10.3)
+                    "must-reject/approval-max-total--with-no-period.json",
+                    "must-reject/approval-shown-total--without-issued-at--a13.json",
+                    "must-reject/approval-shown-total--without-max-total.json",
                     # v0.3.41: an empty audiences list (spec 5.3: non-empty, as the schema's minItems 1)
                     "must-reject/mandate-with-an-empty-audiences-list.json",
                     "must-reject/delegation-with-an-empty-audiences-list.json",
