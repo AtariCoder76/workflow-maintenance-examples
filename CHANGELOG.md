@@ -5,6 +5,14 @@ Specification drafts, conformance-suite versions and package versions are listed
 
 
 
+## The suite read in the locale's encoding (unreleased, tooling only)
+
+Xinghua Zhao reported on aaif/wg-attestation-and-evidence#1 that `verifier/python/amep_verifier.py --check vectors` stopped with a `UnicodeDecodeError` on a cp936/GBK system, at `positive/identifier-in-nfc-with-non-ascii-characters.json`. `check_dir` opened the vectors and `keys.json` without naming an encoding, so Python decoded them as GBK. Thanks to Xinghua for the report and the exact place it failed.
+
+- **Every text read and write names UTF-8.** In `verifier/python/amep_verifier.py`, `tools/*.py` and `packages/python` (whose CLI now also decodes stdin as UTF-8), along with each subprocess call that decodes the other verifier's output. The JavaScript side already passed `"utf8"` everywhere, and Node doesn't read the locale.
+- **CI checks it.** `tools/encoding_check.py` fails on any text-mode `open()`, `read_text`/`write_text` or `text=True` subprocess call in those folders that doesn't name its encoding, and the conformance workflow also runs the full suite with `EncodingWarning` as an error and again under `LC_ALL=zh_CN.GBK`.
+- No vector, outcome or core source changes.
+
 ## Two spec-text gaps from the automotive cases (suite v0.3.43, unreleased)
 
 Running the in-car cases of `interop/automotive` (stafordtituss/amep#233) against both reference verifiers gave two results the specification text didn't say. Both verifiers already agreed, and their answer was the safer one, so neither verifier changes: the spec gets the text, and the suite gets vectors that pin it. The expected results were committed first, in `interop/automotive-spec-gaps` (cases A1, A2, B1 and B2).
