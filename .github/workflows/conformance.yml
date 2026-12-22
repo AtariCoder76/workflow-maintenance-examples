@@ -35,6 +35,16 @@ jobs:
       - name: Python verifier (from disk)
         run: python -I verifier/python/amep_verifier.py --check vectors
 
+      - name: The suite doesn't depend on the locale's encoding (Xinghua Zhao, cp936/GBK)
+        run: |
+          python -I tools/encoding_check.py
+          python -I -X warn_default_encoding -W error::EncodingWarning verifier/python/amep_verifier.py --check vectors
+          sudo locale-gen zh_CN.GBK
+          export LC_ALL=zh_CN.GBK PYTHONIOENCODING=gbk
+          python -I -c "import locale, sys; e = locale.getpreferredencoding(False); print(e); sys.exit(e.lower() not in ('gbk', 'cp936'))"
+          python -I verifier/python/amep_verifier.py --check vectors
+          node verifier/typescript/amep_verifier.mjs vectors
+
       - name: JavaScript verifier (Node.js)
         run: node verifier/typescript/amep_verifier.mjs vectors
 
